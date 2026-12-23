@@ -1,0 +1,200 @@
+/**
+ * A procedurally drawn gigapixel "slide" so the demo needs no image server.
+ * Tiles are painted on demand in OSD's own loader.
+ */
+export interface SyntheticSlide {
+  width: number;
+  height: number;
+  tileSize: number;
+  maxLevel: number;
+}
+
+export function syntheticSlide(width: number, height: number, tileSize = 256): SyntheticSlide {
+  return { width, height, tileSize, maxLevel: Math.ceil(Math.log2(Math.max(width, height))) };
+}
+
+/** Smooth pseudo-random field in [0, 1] at image coords. */
+function field(x: number, y: number, imgPerSample = 0): number {
+  // Fade the finest wave out before it aliases into moiré at low pyramid levels.
+  const fine = Math.max(0, 1 - imgPerSample / 1500);
+  return (
+    0.5 +
+    0.25 * Math.sin(x * 0.00021 + Math.sin(y * 0.00013) * 3) +
+    0.15 * Math.sin(y * 0.00031 + x * 0.00007) +
+    0.1 * fine * Math.sin((x + y) * 0.0011)
+  );
+}
+
+/** Hash-based value noise; fades out once a cell is smaller than a screen pixel. */
+function grain(x: number, y: number, imgPerPx: number): number {
+  const cell = 24;
+  if (imgPerPx > cell) return 0.5;
+  const gx = Math.floor(x / cell);
+  const gy = Math.floor(y / cell);
+  let h = (gx * 374761393 + gy * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+export function osdTileSource(s: SyntheticSlide) {
+  return {
+    width: s.width,
+    height: s.height,
+    tileSize: s.tileSize,
+    tileOverlap: 0,
+    minLevel: 0,
+    maxLevel: s.maxLevel,
+    getTileUrl: (level: number, x: number, y: number) => `synthetic:${level}/${x}/${y}`,
+    downloadTileStart(job: { src: string; finish(data: unknown, req: null, type: string): void }) {
+      const [level, x, y] = job.src.slice('synthetic:'.length).split('/').map(Number) as [
+        number,
+        number,
+        number,
+      ];
+      job.finish(drawTile(s, level, x, y), null, 'context2d');
+    },
+    downloadTileAbort() {},
+  };
+}
+
+let shared: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | undefined;
+function smallCanvas(w: number, h: number) {
+  if (!shared) {
+    const canvas = document.createElement('canvas');
+    shared = { canvas, ctx: canvas.getContext('2d') as CanvasRenderingContext2D };
+  }
+  if (shared.canvas.width < w) shared.canvas.width = w;
+  if (shared.canvas.height < h) shared.canvas.height = h;
+  return shared;
+}
+
+function drawTile(
+  s: SyntheticSlide,
+  level: number,
+  tx: number,
+  ty: number,
+): CanvasRenderingContext2D {
+  const ts = s.tileSize;
+  const levelScale = 2 ** (level - s.maxLevel); // level px per image px
+  const imgPerPx = 1 / levelScale;
+  const levelW = Math.ceil(s.width * levelScale);
+  const levelH = Math.ceil(s.height * levelScale);
+  const w = Math.max(1, Math.min(ts, levelW - tx * ts));
+  const h = Math.max(1, Math.min(ts, levelH - ty * ts));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const ox = tx * ts * imgPerPx;
+  const oy = ty * ts * imgPerPx;
+
+  // Background: pink/purple "tissue" field sampled on a coarse grid, written as raw
+  // pixels into a tiny canvas and scaled up in one drawImage (cheap on the main thread).
+  const step = 2;
+  const cw = Math.ceil(w / step);
+  const ch = Math.ceil(h / step);
+  const small = smallCanvas(cw, ch);
+  const img = small.ctx.createImageData(cw, ch);
+  const px8 = img.data;
+  for (let j = 0, i = 0; j < ch; j++) {
+    for (let k = 0; k < cw; k++, i += 4) {
+      const ix = ox + (k + 0.5) * step * imgPerPx;
+      const iy = oy + (j + 0.5) * step * imgPerPx;
+      // Smooth field plus fine "cell" grain anchored to image coords, so it stays put across levels.
+      const v = field(ix, iy, step * imgPerPx) + (grain(ix, iy, imgPerPx) - 0.5) * 0.18;
+      px8[i] = 235 - v * 60;
+      px8[i + 1] = 210 - v * 110;
+      px8[i + 2] = 230 - v * 40;
+      px8[i + 3] = 255;
+    }
+  }
+  small.ctx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small.canvas, 0, 0, cw, ch, 0, 0, cw * step, ch * step);
+
+  // Grid every 1000 / 10 000 image px with labels, to verify the overlay stays aligned.
+  for (const [spacing, color, width] of [
+    [1000, 'rgba(60,30,80,0.25)', 1],
+    [10000, 'rgba(60,30,80,0.6)', 2],
+  ] as const) {
+    const screenSpacing = spacing * levelScale;
+    if (screenSpacing < 24) continue;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (let gx = Math.ceil(ox / spacing) * spacing; gx < ox + w * imgPerPx; gx += spacing) {
+      const px = Math.round((gx - ox) * levelScale) + 0.5;
+      ctx.moveTo(px, 0);
+      ctx.lineTo(px, h);
+    }
+    for (let gy = Math.ceil(oy / spacing) * spacing; gy < oy + h * imgPerPx; gy += spacing) {
+      const py = Math.round((gy - oy) * levelScale) + 0.5;
+      ctx.moveTo(0, py);
+      ctx.lineTo(w, py);
+    }
+    ctx.stroke();
+    if (screenSpacing >= 120) {
+      ctx.fillStyle = 'rgba(40,20,60,0.7)';
+      ctx.font = '11px ui-monospace, monospace';
+      for (let gx = Math.ceil(ox / spacing) * spacing; gx < ox + w * imgPerPx; gx += spacing) {
+        for (let gy = Math.ceil(oy / spacing) * spacing; gy < oy + h * imgPerPx; gy += spacing) {
+          ctx.fillText(`${gx},${gy}`, (gx - ox) * levelScale + 4, (gy - oy) * levelScale + 13);
+        }
+      }
+    }
+  }
+  return ctx;
+}
+
+const photos = new Map<string, HTMLCanvasElement>();
+
+/** An ordinary image for the plain viewport. Drawn once per size (the minimap reuses it). */
+export function syntheticPhoto(width: number, height: number): HTMLCanvasElement {
+  const key = `${width}x${height}`;
+  const hit = photos.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+  const grad = ctx.createLinearGradient(0, 0, width, height);
+  grad.addColorStop(0, '#1d3b53');
+  grad.addColorStop(1, '#5b7f6a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+  let seed = 7;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let i = 0; i < 300; i++) {
+    ctx.fillStyle = `hsla(${rnd() * 360}, 40%, ${30 + rnd() * 40}%, 0.5)`;
+    ctx.beginPath();
+    ctx.arc(rnd() * width, rnd() * height, 20 + rnd() * 200, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  for (let x = 0; x < width; x += 500) {
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, height);
+    ctx.stroke();
+  }
+  for (let y = 0; y < height; y += 500) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(width, y + 0.5);
+    ctx.stroke();
+  }
+  photos.set(key, c);
+  return c;
+}
+
+/** The whole synthetic slide as one small canvas: its pyramid level that fits in a tile. */
+export function syntheticThumbnail(s: SyntheticSlide): HTMLCanvasElement {
+  const level = Math.max(
+    0,
+    s.maxLevel - Math.ceil(Math.log2(Math.max(s.width, s.height) / s.tileSize)),
+  );
+  return drawTile(s, level, 0, 0).canvas;
+}

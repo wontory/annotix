@@ -1,0 +1,57 @@
+{
+  "name": "@annotix/pixi",
+  "version": "0.0.0",
+  "description": "High-performance PixiJS renderer for annotix",
+  "keywords": [
+    "annotation",
+    "annotix",
+    "bounding-box",
+    "gigapixel",
+    "keypoints",
+    "labeling",
+    "pixijs",
+    "polygon",
+    "segmentation",
+    "webgl"
+  ],
+  "homepage": "https://github.com/wontory/annotix#readme",
+  "bugs": "https://github.com/wontory/annotix/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wontory/annotix.git",
+    "directory": "packages/pixi"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@annotix/core": "workspace:*",
+    "earcut": "^3.2.5"
+  },
+  "devDependencies": {
+    "@types/earcut": "^3.0.0",
+    "pixi.js": "^8.24.0"
+  },
+  "peerDependencies": {
+    "pixi.js": "^8.24.0"
+  }
+}

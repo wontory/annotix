@@ -1,0 +1,50 @@
+// oxlint-disable-next-line typescript/no-explicit-any -- event maps are user-defined
+export type EventMap = Record<string, any>;
+
+interface Handler {
+  fn: (payload: never) => void;
+  priority: number;
+}
+
+export class Emitter<E extends EventMap> {
+  private handlers = new Map<keyof E, Handler[]>();
+
+  /** Higher `priority` runs first; equal priorities run in subscription order. */
+  on<K extends keyof E>(event: K, handler: (payload: E[K]) => void, priority = 0): () => void {
+    let list = this.handlers.get(event);
+    if (!list) {
+      list = [];
+      this.handlers.set(event, list);
+    }
+    const h: Handler = { fn: handler as (payload: never) => void, priority };
+    const i = list.findIndex((x) => x.priority < priority);
+    if (i < 0) list.push(h);
+    else list.splice(i, 0, h);
+    return () => this.off(event, handler);
+  }
+
+  off<K extends keyof E>(event: K, handler: (payload: E[K]) => void): void {
+    const list = this.handlers.get(event);
+    if (!list) return;
+    const i = list.findIndex((x) => x.fn === (handler as unknown));
+    if (i >= 0) list.splice(i, 1);
+  }
+
+  /** Calls handlers in priority order; stops early once `stopped()` returns true. */
+  emit<K extends keyof E>(event: K, payload: E[K], stopped?: () => boolean): void {
+    const list = this.handlers.get(event);
+    if (!list) return;
+    for (const h of Array.from(list)) {
+      (h.fn as (p: E[K]) => void)(payload);
+      if (stopped?.()) return;
+    }
+  }
+
+  has(event: keyof E): boolean {
+    return (this.handlers.get(event)?.length ?? 0) > 0;
+  }
+
+  clear(): void {
+    this.handlers.clear();
+  }
+}

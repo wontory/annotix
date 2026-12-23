@@ -1,0 +1,51 @@
+{
+  "name": "@annotix/core",
+  "version": "0.0.0",
+  "description": "Framework-free core of annotix: types, geometry, spatial index, tiled masks",
+  "keywords": [
+    "annotation",
+    "annotix",
+    "geometry",
+    "labeling",
+    "mask",
+    "rle",
+    "spatial-index"
+  ],
+  "homepage": "https://github.com/wontory/annotix#readme",
+  "bugs": "https://github.com/wontory/annotix/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wontory/annotix.git",
+    "directory": "packages/core"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "flatbush": "^4.10.0",
+    "polygon-clipping": "^0.15.7",
+    "rbush": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/rbush": "^4.0.0"
+  }
+}

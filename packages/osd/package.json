@@ -1,0 +1,51 @@
+{
+  "name": "@annotix/osd",
+  "version": "0.0.0",
+  "description": "OpenSeadragon viewport adapter for annotix",
+  "keywords": [
+    "annotation",
+    "annotix",
+    "deep-zoom",
+    "gigapixel",
+    "openseadragon",
+    "whole-slide-image"
+  ],
+  "homepage": "https://github.com/wontory/annotix#readme",
+  "bugs": "https://github.com/wontory/annotix/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wontory/annotix.git",
+    "directory": "packages/osd"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@annotix/core": "workspace:*"
+  },
+  "devDependencies": {
+    "openseadragon": "^6.1.1"
+  },
+  "peerDependencies": {
+    "openseadragon": "^6.1.0"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "name": "@annotix/react",
+  "version": "0.0.0",
+  "description": "React bindings for annotix",
+  "keywords": [
+    "annotation",
+    "annotix",
+    "labeling",
+    "openseadragon",
+    "pixijs",
+    "react"
+  ],
+  "homepage": "https://github.com/wontory/annotix#readme",
+  "bugs": "https://github.com/wontory/annotix/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wontory/annotix.git",
+    "directory": "packages/react"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@annotix/core": "workspace:*",
+    "@annotix/pixi": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "pixi.js": "^8.24.0",
+    "react": "^19.3.1"
+  },
+  "peerDependencies": {
+    "pixi.js": "^8.24.0",
+    "react": ">=18"
+  }
+}

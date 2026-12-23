@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import {
+  clipShapeToRect,
+  type PolygonShape,
+  type PolylineShape,
+  polygonArea,
+  shapeBounds,
+  shapeInsideRect,
+  translateShape,
+} from '../src';
+
+const R = { x: 0, y: 0, width: 100, height: 100 };
+
+describe('shape ops', () => {
+  it('bounds and translate', () => {
+    expect(shapeBounds({ type: 'ellipse', cx: 10, cy: 20, rx: 5, ry: 3 })).toEqual({
+      x: 5,
+      y: 17,
+      width: 10,
+      height: 6,
+    });
+    expect(translateShape({ type: 'polyline', points: [0, 0, 1, 1] }, 2, 3)).toEqual({
+      type: 'polyline',
+      points: [2, 3, 3, 4],
+    });
+    expect(translateShape({ type: 'mask', maskId: 'm' }, 2, 3)).toEqual({
+      type: 'mask',
+      maskId: 'm',
+      offset: [2, 3],
+    });
+    expect(shapeBounds({ type: 'mask', maskId: 'm' })).toBeNull();
+  });
+
+  it('clips boxes, rotated shapes and polygons', () => {
+    const inside = { type: 'bbox', x: 1, y: 1, width: 5, height: 5 } as const;
+    expect(clipShapeToRect(inside, R)[0]).toBe(inside);
+    expect(clipShapeToRect({ type: 'bbox', x: 90, y: -10, width: 20, height: 20 }, R)).toEqual([
+      { type: 'bbox', x: 90, y: 0, width: 10, height: 10 },
+    ]);
+    expect(clipShapeToRect({ type: 'bbox', x: 200, y: 0, width: 5, height: 5 }, R)).toEqual([]);
+    const circle = clipShapeToRect({ type: 'ellipse', cx: 0, cy: 50, rx: 20, ry: 20 }, R);
+    expect(circle).toHaveLength(1);
+    const area = polygonArea((circle[0] as PolygonShape).rings);
+    expect(area).toBeGreaterThan(Math.PI * 400 * 0.48);
+    expect(area).toBeLessThan(Math.PI * 400 * 0.52);
+    expect(shapeInsideRect(circle[0] as PolygonShape, R)).toBe(true);
+  });
+
+  it('splits polylines and hides keypoints outside', () => {
+    const pl = clipShapeToRect({ type: 'polyline', points: [50, 50, 150, 50, 150, 60, 50, 60] }, R);
+    expect(pl.map((p) => (p as PolylineShape).points)).toEqual([
+      [50, 50, 100, 50],
+      [100, 60, 50, 60],
+    ]);
+    expect(clipShapeToRect({ type: 'keypoints', points: [10, 10, 120, 50] }, R)).toEqual([
+      { type: 'keypoints', points: [10, 10, 100, 50], visibility: [2, 0] },
+    ]);
+  });
+});

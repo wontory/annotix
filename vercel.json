@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "pnpm --filter playground prepare:image && pnpm --filter playground build",
+  "outputDirectory": "apps/playground/dist"
+}

@@ -1,0 +1,175 @@
+import type { Annotix, AnnotixStats } from '@annotix/pixi';
+import { useAnnotixEvent } from '@annotix/react';
+import { useEffect, useRef, useState } from 'react';
+
+import { css, cx } from '#styled-system/css/index.js';
+
+import { mb } from '@/shared/lib';
+import { Hint, Section, Toggle } from '@/shared/ui';
+
+const styles = {
+  grid: css({
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    gap: 'padding.compact',
+  }),
+  table: css({
+    width: 'fill',
+    borderCollapse: 'collapse',
+    textStyle: 'body.m',
+    fontVariantNumeric: 'tabular-nums',
+    '& td': {
+      paddingBlock: 'padding.compact',
+      borderBlockEndWidth: 'divider',
+      borderBlockEndStyle: 'solid',
+      borderBlockEndColor: 'border.neutral.muted',
+      color: 'fg.neutral.muted',
+    },
+    // Values never wrap; long names wrap instead.
+    '& td:last-child': {
+      textAlign: 'end',
+      textStyle: 'code',
+      color: 'fg.neutral.default',
+      whiteSpace: 'nowrap',
+      paddingInlineStart: 'gap.related',
+    },
+  }),
+};
+
+export interface PerfPanelProps {
+  engine: Annotix | null;
+  counts: number[];
+  count: number;
+  onCount: (n: number) => void;
+  loadMs: number | null;
+}
+
+/** Load test (how many generated labels) and live renderer numbers. */
+export function PerfPanel({ engine, counts, count, onCount, loadMs }: PerfPanelProps) {
+  return (
+    <>
+      <Section title="부하 테스트">
+        <fieldset className={styles.grid} aria-label="레이블 개수">
+          {counts.map((n) => (
+            <Toggle key={n} pressed={count === n} onPressedChange={() => onCount(n)}>
+              {n.toLocaleString()}개
+            </Toggle>
+          ))}
+        </fieldset>
+        {loadMs !== null && <Hint>불러오기 {loadMs.toFixed(0)} ms</Hint>}
+      </Section>
+      <Section title="성능">
+        <Stats engine={engine} />
+      </Section>
+    </>
+  );
+}
+
+function Stats({ engine }: { engine: Annotix | null }) {
+  const [s, setS] = useState<AnnotixStats | null>(null);
+  const [fps, setFps] = useState(0);
+  const frames = useRef<number[]>([]);
+  const latest = useRef<AnnotixStats | null>(null);
+  const [under, setUnder] = useState('');
+  // At most one mask lookup per frame, and a React update only when the text changes.
+  const pending = useRef<[number, number] | null>(null);
+  useAnnotixEvent(engine, 'pointermove', (e) => {
+    if (!engine) return;
+    if (!pending.current)
+      requestAnimationFrame(() => {
+        const p = pending.current;
+        pending.current = null;
+        if (!p) return;
+        const hits = engine.hitTestMasks(p);
+        const text = hits.map((h) => `${h.id} ${h.value}`).join(', ');
+        setUnder((prev) => (prev === text ? prev : text));
+      });
+    pending.current = [e.image[0], e.image[1]];
+  });
+  useAnnotixEvent(engine, 'render', (st) => {
+    latest.current = st;
+    const now = performance.now();
+    frames.current.push(now);
+    while ((frames.current[0] ?? now) < now - 1000) frames.current.shift();
+  });
+  useEffect(() => {
+    const id = setInterval(() => {
+      setS(latest.current && { ...latest.current });
+      setFps(frames.current.length);
+    }, 250);
+    return () => clearInterval(id);
+  }, []);
+  if (!s) return null;
+  return (
+    <table className={cx('stats', styles.table)}>
+      <tbody>
+        <tr>
+          <td>렌더 프레임/초</td>
+          <td>{fps}</td>
+        </tr>
+        <tr>
+          <td>프레임 처리</td>
+          <td>{s.frameMs.toFixed(2)} ms</td>
+        </tr>
+        <tr>
+          <td>└ 도형 / 마스크 / 장식</td>
+          <td>
+            {s.annotationsMs.toFixed(1)} / {s.masksMs.toFixed(1)} / {s.decoratorsMs.toFixed(1)}
+          </td>
+        </tr>
+        <tr>
+          <td>└ GPU 제출</td>
+          <td>{s.renderMs.toFixed(2)} ms</td>
+        </tr>
+        <tr>
+          <td>배율</td>
+          <td>{s.scale < 0.01 ? s.scale.toExponential(2) : s.scale.toFixed(3)}</td>
+        </tr>
+        <tr>
+          <td>레이블</td>
+          <td>{s.annotations.toLocaleString()}</td>
+        </tr>
+        <tr>
+          <td>청크 (보이는/전체)</td>
+          <td>
+            {s.visibleChunks} / {s.chunks}
+          </td>
+        </tr>
+        <tr>
+          <td>LOD 레벨</td>
+          <td>{s.level}</td>
+        </tr>
+        <tr>
+          <td>드로우 객체</td>
+          <td>{s.drawObjects}</td>
+        </tr>
+        <tr>
+          <td>재구성 대기</td>
+          <td>{s.pendingChunks}</td>
+        </tr>
+        <tr>
+          <td>편집 중</td>
+          <td>{s.active}</td>
+        </tr>
+        <tr>
+          <td>마스크 타일</td>
+          <td>{s.maskTiles}</td>
+        </tr>
+        <tr>
+          <td>마스크 메모리 (압축 해제/압축)</td>
+          <td>
+            {mb(s.maskRawBytes)} / {mb(s.maskCompressedBytes)}
+          </td>
+        </tr>
+        <tr>
+          <td>커서 아래 마스크</td>
+          <td>{under || '-'}</td>
+        </tr>
+        <tr>
+          <td>데코레이션</td>
+          <td>{s.decorations}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
