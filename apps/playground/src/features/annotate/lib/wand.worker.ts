@@ -1,0 +1,26 @@
+import { wandRegion } from './wand-region';
+import type { WandSnap } from './wand-region';
+
+/** Messages to the wand worker. */
+export type WandRequest =
+  | ({ type: 'snap'; gen: number } & WandSnap)
+  | { type: 'region'; id: number; gen: number; x: number; y: number; tol: number };
+
+/** Its replies: polygons, or undefined when the capture asked about is gone. */
+export interface WandReply {
+  id: number;
+  polys: number[][][] | undefined;
+}
+
+let snap: (WandSnap & { gen: number }) | undefined;
+
+addEventListener('message', (event: MessageEvent<WandRequest>) => {
+  const m = event.data;
+  if (m.type === 'snap') {
+    snap = m;
+    return;
+  }
+  const polys = snap && snap.gen === m.gen ? wandRegion(snap, m.x, m.y, m.tol) : undefined;
+  const reply: WandReply = { id: m.id, polys };
+  postMessage(reply);
+});

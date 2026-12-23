@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+
+import { SpatialIndex } from '../src';
+import type { Rect } from '../src';
+
+describe('SpatialIndex size tiers', () => {
+  it('filters by minimum size and keeps everything findable', () => {
+    const index = new SpatialIndex();
+    const items = [0.5, 1, 3, 4, 7, 8, 100, 1000].map((s, i) => ({
+      id: `s${s}`,
+      bounds: { x: i * 2000, y: 0, width: s, height: s / 2 },
+    }));
+    index.load(items);
+    const all = { x: -1, y: -1, width: 1e6, height: 1e6 };
+    expect(index.search(all).sort()).toEqual(items.map((i) => i.id).sort());
+    expect(index.search(all, 4).sort()).toEqual(['s4', 's7', 's8', 's100', 's1000'].sort());
+    expect(index.search(all, 8).sort()).toEqual(['s8', 's100', 's1000'].sort());
+    expect(index.search(all, 5000)).toEqual([]);
+
+    // Moving to another tier on update.
+    index.set('s0.5', { x: 0, y: 0, width: 50, height: 50 });
+    expect(index.search(all, 40)).toContain('s0.5');
+    index.delete('s1000');
+    expect(index.search(all, 500)).toEqual([]);
+    expect(index.size).toBe(7);
+  });
+});
+
+describe('SpatialIndex static + dynamic', () => {
+  it('matches brute force through loads, moves, deletes and compactions', () => {
+    let seed = 5;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const box = () => {
+      const w = rnd() < 0.1 ? rnd() * 5000 : rnd() * 50;
+      return { x: rnd() * 10000, y: rnd() * 10000, width: w, height: rnd() * w };
+    };
+    const truth = new Map<string, Rect>();
+    const index = new SpatialIndex();
+    const items = Array.from({ length: 3000 }, (_, i) => ({ id: `a${i}`, bounds: box() }));
+    index.load(items);
+    for (const item of items) truth.set(item.id, item.bounds);
+    const check = () => {
+      for (let q = 0; q < 20; q++) {
+        const r = { x: rnd() * 10000, y: rnd() * 10000, width: rnd() * 3000, height: rnd() * 3000 };
+        const min = rnd() < 0.5 ? 0 : rnd() * 200;
+        const want = [...truth]
+          .filter(
+            ([, bounds]) =>
+              bounds.x <= r.x + r.width &&
+              bounds.x + bounds.width >= r.x &&
+              bounds.y <= r.y + r.height &&
+              bounds.y + bounds.height >= r.y &&
+              Math.max(bounds.width, bounds.height) >= min,
+          )
+          .map(([id]) => id)
+          .sort();
+        expect(index.search(r, min).sort()).toEqual(want);
+      }
+      expect(index.size).toBe(truth.size);
+    };
+    check();
+    for (let round = 0; round < 4; round++) {
+      // Moves and deletes enough to force static rebuilds.
+      for (let i = 0; i < 1200; i++) {
+        const id = `a${Math.floor(rnd() * 3000)}`;
+        if (rnd() < 0.5) {
+          index.delete(id);
+          truth.delete(id);
+        } else {
+          const b = box();
+          index.set(id, b);
+          truth.set(id, b);
+        }
+      }
+      check();
+      for (const [id, bounds] of truth) {
+        const got = index.get(id);
+        // Stored as corners: width comes back as (x + w) - x.
+        expect(got?.x).toBe(bounds.x);
+        expect(got?.width).toBeCloseTo(bounds.width, 6);
+      }
+    }
+  });
+
+  it('keeps the last of duplicate ids in a load', () => {
+    const index = new SpatialIndex();
+    index.load([
+      { id: 'x', bounds: { x: 0, y: 0, width: 1, height: 1 } },
+      { id: 'x', bounds: { x: 50, y: 50, width: 1, height: 1 } },
+    ]);
+    expect(index.size).toBe(1);
+    expect(index.search({ x: 0, y: 0, width: 2, height: 2 })).toEqual([]);
+    expect(index.search({ x: 49, y: 49, width: 3, height: 3 })).toEqual(['x']);
+  });
+});
+
+describe('SpatialIndex', () => {
+  it('searches, updates and deletes', () => {
+    const index = new SpatialIndex();
+    index.load([
+      { id: 'a', bounds: { x: 0, y: 0, width: 10, height: 10 } },
+      { id: 'b', bounds: { x: 100, y: 100, width: 10, height: 10 } },
+    ]);
+    expect(index.search({ x: 5, y: 5, width: 1, height: 1 })).toEqual(['a']);
+    index.set('a', { x: 200, y: 200, width: 1, height: 1 });
+    expect(index.search({ x: 5, y: 5, width: 1, height: 1 })).toEqual([]);
+    index.delete('b');
+    expect(index.size).toBe(1);
+  });
+});

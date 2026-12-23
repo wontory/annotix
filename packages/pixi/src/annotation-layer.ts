@@ -1,0 +1,958 @@
+import { AnnotixError, intersects, SpatialIndex, unionRect } from '@annotix/core';
+import type { Annotation, Rect } from '@annotix/core';
+import { Container, Graphics, Mesh } from 'pixi.js';
+
+import { destroyBuiltMesh, MeshBuilder, packColor } from './mesh-builder';
+import type { BuiltMesh } from './mesh-builder';
+import { buildDot } from './shapes';
+import type { DrawContext, ShapeRenderer } from './shapes';
+import { resolveStyle } from './style';
+import type { AnnotationState, StyleFunction } from './style';
+
+/**
+ * Annotations are drawn in spatial chunks, organized as a quadtree of levels:
+ * level 0 cells are `chunkSize` image px, level k cells are `chunkSize · 2^k`.
+ * The level is picked so a cell is roughly `targetChunkPx` screen px, which keeps the
+ * number of draw objects small at every zoom (a 200k² slide zoomed out is a handful of
+ * Graphics, not thousands).
+ *
+ * Chunks are rebuilt into a back buffer over several frames (within a vertex budget)
+ * and swapped in when complete, so zooming never shows half-built chunks.
+ */
+
+/**
+ * A chunk's drawing: meshes for shapes with a `build` (the built-ins) and for dots,
+ * Graphics for the others.
+ */
+type Part = Graphics | BuiltMesh;
+
+/** Vertices per built mesh. */
+const MESH_PART_VERTS = 65_536;
+
+function destroyParts(parts: Part[]): void {
+  for (const p of parts) {
+    if (p instanceof Mesh) destroyBuiltMesh(p);
+    else p.destroy();
+  }
+}
+
+/**
+ * A chunk's cell in its level. Small integers (a V8 Smi, no string building or hashing) for
+ * the usual case; a string for zIndex bands and cells beyond ±16384.
+ */
+type ChunkKey = number | string;
+const CELL_RANGE = 16_384;
+
+function cellKey(cx: number, cy: number, z: number): ChunkKey {
+  if (z === 0 && cx >= -CELL_RANGE && cx < CELL_RANGE && cy >= -CELL_RANGE && cy < CELL_RANGE)
+    return ((cy + CELL_RANGE) << 15) | (cx + CELL_RANGE);
+  return `${z}|${cx},${cy}`;
+}
+
+/** One context is reused for every shape of a frame, with its state swapped. */
+type MutableContext = { -readonly [K in keyof DrawContext]: DrawContext[K] };
+
+/** Shapes smaller than this many screen px are drawn as a square dot when zoomed out. */
+const DOT_PX = 3;
+
+interface Build {
+  bucket: number;
+  ids: string[];
+  i: number;
+  parts: Part[];
+  cur: Graphics | null;
+  curCost: number;
+  /** Collects triangles of shapes that can `build` (flushed into a Mesh part). */
+  mesh: MeshBuilder | null;
+  /** Only the zoom bucket changed: hold the result and swap it in together with its neighbors. */
+  deferSwap: boolean;
+  /** A Graphics part or a dashed stroke was made: it is laid out for this zoom. */
+  baked: boolean;
+}
+
+/**
+ * Finished geometry. Meshes size strokes and points on the GPU, so a mesh-only result
+ * (`zoomFree`) stays right when zooming out; it is rebuilt only for more detail zooming in.
+ */
+interface Built {
+  bucket: number;
+  parts: Part[];
+  zoomFree: boolean;
+}
+
+/** Whether geometry built for `built` still serves zoom bucket `bucket`. */
+const serves = (built: Built | null, bucket: number): boolean =>
+  !!built && (built.bucket === bucket || (built.zoomFree && built.bucket > bucket));
+
+interface Chunk {
+  level: number;
+  /** Stacking band (annotation zIndex). */
+  z: number;
+  key: ChunkKey;
+  ids: Set<string>;
+  content: { -readonly [K in keyof Rect]: Rect[K] } | null;
+  contentDirty: boolean;
+  /** Membership or style changed since `built` was made. */
+  dirty: boolean;
+  built: Built | null;
+  building: Build | null;
+  /** Finished zoom rebuild waiting for the rest of the view, so chunks don't pop in one by one. */
+  ready: Built | null;
+  lastUsed: number;
+  shown: boolean;
+}
+
+interface Level {
+  cell: number;
+  chunks: Map<ChunkKey, Chunk>;
+  /** Records still to sort into this level's cells (a new level fills over a few frames). */
+  filling: IterableIterator<Rec> | null;
+}
+
+/** Time per frame for sorting records into a new level's cells, ms. */
+const FILL_MS = 6;
+
+interface Rec {
+  annotation: Annotation;
+  bounds: Rect;
+  cost: number;
+  /** True while the annotation lives in chunks (false while active). */
+  chunked: boolean;
+  /** Cell key per populated level. */
+  cells: (ChunkKey | undefined)[];
+  active: { g: Graphics; until: number; dirty: boolean } | null;
+}
+
+export interface AnnotationLayerOptions {
+  /** Level-0 cell edge in image px. */
+  chunkSize: number;
+  /** Approximate vertices rebuilt per frame. */
+  rebuildBudget: number;
+  /** How long an updated annotation stays in its own Graphics before merging back into its chunk. */
+  activeMs: number;
+  /** Screen px a chunk cell should roughly cover. Default 1024. */
+  targetChunkPx?: number;
+  /** Vertices per Graphics object inside a chunk. Default 4 000. */
+  partBudget?: number;
+  /**
+   * Tessellates a finished part now. Pixi otherwise does it lazily on the first render it is
+   * visible in, which for a zoom rebuild is the frame all chunks swap in together.
+   */
+  prepare?: (graphics: Graphics) => void;
+  /** Time for rebuilds per frame, ms, on top of `rebuildBudget`. Default 8. */
+  buildMs?: number;
+  /** Built geometry of unused levels is freed after this many ms. Default 8000. */
+  evictMs?: number;
+  /** Zoom-dependent rebuilds wait until the scale has been still this long. Default 150. */
+  settleMs?: number;
+}
+
+export interface LayerStats {
+  readonly annotations: number;
+  readonly level: number;
+  readonly chunks: number;
+  readonly visibleChunks: number;
+  readonly drawObjects: number;
+  readonly rebuiltChunks: number;
+  readonly pendingChunks: number;
+  readonly active: number;
+}
+
+const EMPTY_STATE: AnnotationState = Object.freeze({});
+const MAX_LEVEL = 16;
+
+export class AnnotationLayer {
+  readonly container = new Container({ label: 'annotix:annotations' });
+  readonly index = new SpatialIndex();
+  private chunkLayer = new Container({ label: 'annotix:chunks' });
+  private bands = new Map<number, Container>();
+  private activeLayer = new Container({ label: 'annotix:active' });
+  private highlightLayer = new Container({ label: 'annotix:highlights' });
+  private records = new Map<string, Rec>();
+  private levels: (Level | undefined)[] = [];
+  private shown = new Set<Chunk>();
+  private actives = new Set<Rec>();
+  private states = new Map<string, AnnotationState>();
+  private highlights = new Map<string, { g: Graphics; dirty: boolean }>();
+  private styleFn: StyleFunction;
+  private lastBucket = Number.NaN;
+  private lastScale = Number.NaN;
+  private lastScaleChange = 0;
+  /** Bucket the chunks are (re)built for. Only follows the zoom once it has settled. */
+  private settledBucket = Number.NaN;
+  private targetLevel = -1;
+  private displayLevel = -1;
+  private lastEvict = 0;
+  /** Largest annotation side ever seen (image px). Only grows until clear(); used to skip pointless queries. */
+  maxDimension = 0;
+  stats: LayerStats = {
+    annotations: 0,
+    level: 0,
+    chunks: 0,
+    visibleChunks: 0,
+    drawObjects: 0,
+    rebuiltChunks: 0,
+    pendingChunks: 0,
+    active: 0,
+  };
+
+  constructor(
+    private shapes: Map<string, ShapeRenderer>,
+    style: StyleFunction,
+    private options: AnnotationLayerOptions,
+  ) {
+    this.styleFn = style;
+    this.container.addChild(this.chunkLayer, this.activeLayer, this.highlightLayer);
+  }
+
+  get(id: string): Annotation | undefined {
+    return this.records.get(id)?.annotation;
+  }
+
+  forEach(fn: (annotation: Annotation, bounds: Rect) => void): void {
+    for (const record of this.records.values()) fn(record.annotation, record.bounds);
+  }
+
+  /**
+   * Annotations whose bounds intersect `rect`, with their bounds. Order unspecified.
+   * `visibleOnly` skips hidden ones (state or style), like `isVisible`.
+   */
+  forEachIn(
+    rect: Rect,
+    fn: (annotation: Annotation, bounds: Rect) => void,
+    visibleOnly = false,
+  ): void {
+    const visit = (record: Rec) => {
+      if (visibleOnly && !this.recVisible(record)) return;
+      fn(record.annotation, record.bounds);
+    };
+    // Covering most of the content (an overview), a scan beats the index: no id lookups.
+    const ext = this.index.extent();
+    const x1 = rect.x + rect.width;
+    const y1 = rect.y + rect.height;
+    if (ext) {
+      const ix = Math.max(0, Math.min(x1, ext.x + ext.width) - Math.max(rect.x, ext.x));
+      const iy = Math.max(0, Math.min(y1, ext.y + ext.height) - Math.max(rect.y, ext.y));
+      if (ix * iy > 0.25 * ext.width * ext.height) {
+        for (const record of this.records.values()) {
+          const bounds = record.bounds;
+          if (
+            bounds.x <= x1 &&
+            bounds.x + bounds.width >= rect.x &&
+            bounds.y <= y1 &&
+            bounds.y + bounds.height >= rect.y
+          )
+            visit(record);
+        }
+        return;
+      }
+    }
+    this.index.visit(rect, 0, (id) => {
+      const record = this.records.get(id);
+      if (record) visit(record);
+    });
+  }
+
+  *all(): IterableIterator<Annotation> {
+    for (const record of this.records.values()) yield record.annotation;
+  }
+
+  get size(): number {
+    return this.records.size;
+  }
+
+  bounds(id: string): Rect | undefined {
+    return this.records.get(id)?.bounds;
+  }
+
+  renderer(type: string): ShapeRenderer {
+    const r = this.shapes.get(type);
+    if (!r)
+      throw new AnnotixError(
+        'NOT_FOUND',
+        `No renderer is registered for the shape type "${type}".`,
+      );
+    return r;
+  }
+
+  setStyle(fn: StyleFunction): void {
+    this.styleFn = fn;
+    this.invalidateAll();
+  }
+
+  invalidateAll(): void {
+    for (const level of this.levels) {
+      if (!level) continue;
+      for (const chunk of level.chunks.values()) this.markChunkDirty(chunk);
+    }
+    for (const record of this.actives) if (record.active) record.active.dirty = true;
+    for (const h of this.highlights.values()) h.dirty = true;
+  }
+
+  // ---------- data ----------
+
+  setAll(list: Iterable<Annotation>): void {
+    this.clear();
+    const items: { id: string; bounds: Rect }[] = [];
+    for (const annotation of list) {
+      const record = this.makeRec(annotation);
+      this.records.set(annotation.id, record);
+      items.push({ id: annotation.id, bounds: record.bounds });
+    }
+    this.index.load(items);
+    // Only levels in use are populated; others are filled lazily when first needed.
+    for (let k = 0; k < this.levels.length; k++) if (this.levels[k]) this.populateLevel(k);
+  }
+
+  add(annotation: Annotation): void {
+    if (this.records.has(annotation.id)) {
+      this.update(annotation);
+      return;
+    }
+    const record = this.makeRec(annotation);
+    this.records.set(annotation.id, record);
+    this.index.set(annotation.id, record.bounds);
+    this.chunkIn(record);
+  }
+
+  /**
+   * Updating an annotation moves it into its own Graphics for a short while,
+   * so repeated updates (dragging) don't rebuild a chunk every frame.
+   */
+  update(annotation: Annotation): void {
+    const record = this.records.get(annotation.id);
+    if (!record) {
+      this.add(annotation);
+      return;
+    }
+    if (record.chunked) this.chunkOut(record);
+    const r = this.renderer(annotation.shape.type);
+    record.annotation = annotation;
+    record.bounds = r.bounds(annotation.shape);
+    this.maxDimension = Math.max(this.maxDimension, record.bounds.width, record.bounds.height);
+    record.cost = r.cost?.(annotation.shape) ?? 8;
+    this.index.set(annotation.id, record.bounds);
+    const until = performance.now() + this.options.activeMs;
+    if (record.active) {
+      record.active.dirty = true;
+      record.active.until = until;
+    } else {
+      const graphics = new Graphics();
+      this.activeLayer.addChild(graphics);
+      record.active = { g: graphics, until, dirty: true };
+      this.actives.add(record);
+    }
+    const h = this.highlights.get(annotation.id);
+    if (h) h.dirty = true;
+  }
+
+  remove(id: string): void {
+    const record = this.records.get(id);
+    if (!record) return;
+    if (record.chunked) this.chunkOut(record);
+    this.dropActive(record);
+    this.records.delete(id);
+    this.index.delete(id);
+    this.dropHighlight(id);
+    this.states.delete(id);
+  }
+
+  clear(): void {
+    for (const level of this.levels) {
+      if (!level) continue;
+      for (const chunk of level.chunks.values()) this.destroyChunk(chunk);
+    }
+    for (const record of this.actives) record.active?.g.destroy();
+    for (const h of this.highlights.values()) h.g.destroy();
+    this.levels = this.levels.map(
+      (level) => level && { cell: level.cell, chunks: new Map(), filling: null },
+    );
+    this.shown.clear();
+    this.actives.clear();
+    this.highlights.clear();
+    this.records.clear();
+    this.states.clear();
+    this.index.clear();
+    this.displayLevel = -1;
+    this.maxDimension = 0;
+  }
+
+  // ---------- state ----------
+
+  getState(id: string): AnnotationState {
+    return this.states.get(id) ?? EMPTY_STATE;
+  }
+
+  setState(id: string, patch: AnnotationState): void {
+    const record = this.records.get(id);
+    if (!record) return;
+    const prev = this.getState(id);
+    const next: AnnotationState = Object.fromEntries(
+      Object.entries({ ...prev, ...patch }).filter(([, on]) => on),
+    );
+    if (Object.keys(next).length) this.states.set(id, next);
+    else this.states.delete(id);
+
+    // Anything other than selected/hovered can change the base look, so chunks must redraw.
+    const baseChanged = Object.keys({ ...prev, ...patch }).some(
+      (k) => k !== 'selected' && k !== 'hovered' && !!prev[k] !== !!next[k],
+    );
+    if (baseChanged) {
+      if (record.chunked) this.forEachCell(record, (chunk) => this.markChunkDirty(chunk));
+      if (record.active) record.active.dirty = true;
+    }
+    if (next.selected || next.hovered) {
+      const h = this.highlights.get(id);
+      if (h) h.dirty = true;
+      else {
+        const graphics = new Graphics();
+        this.highlightLayer.addChild(graphics);
+        this.highlights.set(id, { g: graphics, dirty: true });
+      }
+    } else {
+      this.dropHighlight(id);
+    }
+  }
+
+  /**
+   * Whether the annotation is drawn at all: not `hidden` and its style is `visible`
+   * (base look, ignoring hover/selection). Hit tests and decorators skip invisible ones.
+   */
+  isVisible(id: string): boolean {
+    const record = this.records.get(id);
+    return !!record && this.recVisible(record);
+  }
+
+  private recVisible(record: Rec): boolean {
+    const state = this.states.size ? this.states.get(record.annotation.id) : undefined;
+    if (state?.hidden) return false;
+    // Only `visible` is needed: skip resolving the rest of the style.
+    return this.styleFn(record.annotation, state ?? EMPTY_STATE).visible ?? true;
+  }
+
+  /** Ids with a truthy `flag`, e.g. `'selected'`. */
+  withState(flag: string): string[] {
+    const out: string[] = [];
+    for (const [id, state] of this.states) if (state[flag]) out.push(id);
+    return out;
+  }
+
+  // ---------- frame ----------
+
+  /** Culls and rebuilds within budget. Returns true if another frame should be scheduled. */
+  frame(view: { scale: number; bounds: Rect }): boolean {
+    let more = false;
+    const now = performance.now();
+    const bucket = Math.round(Math.log2(view.scale) * 2);
+    const exactCtx: MutableContext = {
+      scale: view.scale,
+      pixel: 1 / view.scale,
+      simplified: false,
+      state: EMPTY_STATE,
+    };
+    const bucketChanged = bucket !== this.lastBucket;
+    this.lastBucket = bucket;
+    // While zooming, existing chunk geometry is just scaled by the GPU (strokes get a bit
+    // thinner/thicker); rebuilding every bucket mid-animation would burn the frame budget.
+    if (view.scale !== this.lastScale) {
+      this.lastScale = view.scale;
+      this.lastScaleChange = now;
+    }
+    const zooming = now - this.lastScaleChange < (this.options.settleMs ?? 150);
+    // A long zoom still catches up every 2× so screen-sized things (points, strokes) never drift far.
+    if (!zooming || Number.isNaN(this.settledBucket) || Math.abs(bucket - this.settledBucket) >= 2)
+      this.settledBucket = bucket;
+    else if (bucket !== this.settledBucket) more = true; // come back once it settles
+    const buildBucket = this.settledBucket;
+    const buildScale = 2 ** (buildBucket / 2);
+    const chunkCtx: MutableContext = {
+      scale: buildScale,
+      pixel: 1 / buildScale,
+      simplified: true,
+      state: EMPTY_STATE,
+    };
+
+    // 1. Merge settled annotations back into chunks.
+    for (const record of this.actives) {
+      if (record.active && record.active.until <= now) {
+        this.dropActive(record);
+        this.chunkIn(record);
+        // The highlight was blank while the active copy drew the state look; bring it back.
+        const h = this.highlights.get(record.annotation.id);
+        if (h) h.dirty = true;
+      } else more = true;
+    }
+
+    // 2. Pick the level (with hysteresis so it doesn't flip at a boundary).
+    const ideal = Math.log2(
+      (this.options.targetChunkPx ?? 1024) / (this.options.chunkSize * view.scale),
+    );
+    if (this.targetLevel < 0 || Math.abs(ideal - this.targetLevel) > 0.75) {
+      this.targetLevel = Math.max(0, Math.min(MAX_LEVEL, Math.round(ideal)));
+    }
+    // With nothing on screen yet, fill the level at once; otherwise a bit per frame while the
+    // current level stays up (300k labels take a few frames, not one long one).
+    const shownLevel = this.levels[this.displayLevel];
+    const target = this.ensureLevel(this.targetLevel, !shownLevel || !!shownLevel.filling);
+    if (target.filling) more = true;
+
+    // 3. Find visible chunks at the target level and advance their builds.
+    const visible: Chunk[] = [];
+    if (!target.filling)
+      for (const chunk of target.chunks.values()) {
+        if (chunk.contentDirty) this.recomputeContent(chunk);
+        if (chunk.content && intersects(chunk.content, view.bounds)) visible.push(chunk);
+      }
+    const cx = view.bounds.x + view.bounds.width / 2;
+    const cy = view.bounds.y + view.bounds.height / 2;
+    const needsWork = (c: Chunk) =>
+      !c.built || c.dirty || (!serves(c.built, buildBucket) && !serves(c.ready, buildBucket));
+    const work = visible.filter(needsWork);
+    work.sort((chunk, b) => {
+      // Never-built first, then dirty, then closest to the view center.
+      if (!chunk.built !== !b.built) return chunk.built ? 1 : -1;
+      if (chunk.dirty !== b.dirty) return chunk.dirty ? -1 : 1;
+      return dist(chunk.content, cx, cy) - dist(b.content, cx, cy);
+    });
+    let budget = this.options.rebuildBudget;
+    let finished = 0;
+    const deadline = now + (this.options.buildMs ?? 8);
+    for (const chunk of work) {
+      if (budget <= 0 || performance.now() > deadline) break;
+      budget = this.advanceBuild(chunk, buildBucket, chunkCtx, budget, deadline);
+      if (!chunk.building) finished++;
+    }
+    const pending = work.length - finished;
+    if (pending > 0) more = true;
+    // Every visible chunk has its zoom rebuild ready: swap them all in the same frame.
+    if (pending === 0) {
+      for (const chunk of target.chunks.values()) {
+        if (!chunk.ready) continue;
+        if (serves(chunk.ready, buildBucket) && !chunk.dirty) {
+          const wasShown = this.shown.has(chunk);
+          if (chunk.built) destroyParts(chunk.built.parts);
+          chunk.built = chunk.ready;
+          chunk.shown = false;
+          if (wasShown) setPartsVisible(chunk, true);
+        } else destroyParts(chunk.ready.parts);
+        chunk.ready = null;
+      }
+    }
+
+    // 4. Show the target level once every visible chunk has *some* geometry;
+    //    until then keep showing the previous level so nothing pops in half-drawn.
+    const ready = !target.filling && visible.every((chunk) => chunk.built);
+    let display = this.levels[this.displayLevel];
+    if (ready || !display) {
+      this.displayLevel = this.targetLevel;
+      display = target;
+    }
+    const nextShown = new Set<Chunk>();
+    const showList = display === target ? visible : this.visibleIn(display, view.bounds);
+    let drawObjects = 0;
+    for (const chunk of showList) {
+      if (!chunk.built) continue;
+      nextShown.add(chunk);
+      chunk.lastUsed = now;
+      drawObjects += chunk.built.parts.length;
+    }
+    for (const chunk of this.shown) if (!nextShown.has(chunk)) setPartsVisible(chunk, false);
+    for (const chunk of nextShown) setPartsVisible(chunk, true);
+    this.shown = nextShown;
+
+    // 5. Active annotations and highlights are few; draw them at exact scale.
+    for (const record of this.actives) {
+      const act = record.active;
+      if (!act) continue;
+      if (act.dirty || bucketChanged) {
+        this.drawSingle(act.g, record, this.getState(record.annotation.id), exactCtx);
+        act.dirty = false;
+      }
+      act.g.visible = intersects(record.bounds, view.bounds);
+    }
+    for (const [id, h] of this.highlights) {
+      const record = this.records.get(id);
+      if (!record) continue;
+      if (h.dirty || bucketChanged) {
+        if (record.active) h.g.clear();
+        else this.drawSingle(h.g, record, this.getState(id), exactCtx);
+        h.dirty = false;
+      }
+      h.g.visible = intersects(record.bounds, view.bounds);
+    }
+
+    // 6. Free geometry nobody has looked at for a while.
+    if (now - this.lastEvict > 1000) {
+      this.lastEvict = now;
+      this.evict(now);
+    }
+
+    this.stats = {
+      annotations: this.records.size,
+      level: this.displayLevel,
+      chunks: target.chunks.size,
+      visibleChunks: visible.length,
+      drawObjects: drawObjects + this.actives.size + this.highlights.size,
+      rebuiltChunks: finished,
+      pendingChunks: pending,
+      active: this.actives.size,
+    };
+    return more;
+  }
+
+  // ---------- chunk internals ----------
+
+  /** One container per zIndex value, kept sorted, so stacking holds across chunk borders. */
+  private band(z: number): Container {
+    let band = this.bands.get(z);
+    if (!band) {
+      band = new Container({ label: `annotix:z${z}` });
+      band.zIndex = z;
+      this.bands.set(z, band);
+      this.chunkLayer.addChild(band);
+      this.chunkLayer.sortableChildren = true;
+    }
+    return band;
+  }
+
+  private ensureLevel(k: number, sync: boolean): Level {
+    let level = this.levels[k];
+    if (!level) {
+      level = {
+        cell: this.options.chunkSize * 2 ** k,
+        chunks: new Map(),
+        filling: this.records.values(),
+      };
+      this.levels[k] = level;
+    }
+    if (level.filling) this.fillLevel(level, k, sync ? Infinity : performance.now() + FILL_MS);
+    return level;
+  }
+
+  private populateLevel(k: number): void {
+    const level = this.levels[k];
+    if (!level) return;
+    level.filling = this.records.values();
+    this.fillLevel(level, k, Number.POSITIVE_INFINITY);
+  }
+
+  /**
+   * Sorts more records into the level's cells, until `deadline`. The iterator is live:
+   * records added meanwhile are visited too (adding twice is harmless), removed ones skipped.
+   */
+  private fillLevel(level: Level, k: number, deadline: number): void {
+    const it = level.filling;
+    if (!it) return;
+    for (let i = 1; ; i++) {
+      if ((i & 1023) === 0 && performance.now() > deadline) return;
+      const next = it.next();
+      if (next.done) {
+        level.filling = null;
+        return;
+      }
+      const record = next.value;
+      if (record.chunked || !record.active) {
+        this.addToLevel(record, level, k);
+        if (!record.active) record.chunked = true;
+      }
+    }
+  }
+
+  private addToLevel(record: Rec, level: Level, k: number): void {
+    const bounds = record.bounds;
+    const z = record.annotation.zIndex ?? 0;
+    const key = cellKey(
+      Math.floor((bounds.x + bounds.width / 2) / level.cell),
+      Math.floor((bounds.y + bounds.height / 2) / level.cell),
+      z,
+    );
+    let chunk = level.chunks.get(key);
+    if (!chunk) {
+      chunk = {
+        level: k,
+        z,
+        key,
+        ids: new Set(),
+        content: null,
+        contentDirty: false,
+        dirty: true,
+        built: null,
+        building: null,
+        ready: null,
+        lastUsed: 0,
+        shown: false,
+      };
+      level.chunks.set(key, chunk);
+    }
+    chunk.ids.add(record.annotation.id);
+    if (!chunk.contentDirty) {
+      const r = chunk.content;
+      if (!r)
+        chunk.content = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+      else {
+        // Grow in place: the chunk owns this rect (no allocation per record).
+        const x1 = Math.max(r.x + r.width, bounds.x + bounds.width);
+        const y1 = Math.max(r.y + r.height, bounds.y + bounds.height);
+        r.x = Math.min(r.x, bounds.x);
+        r.y = Math.min(r.y, bounds.y);
+        r.width = x1 - r.x;
+        r.height = y1 - r.y;
+      }
+    }
+    this.markChunkDirty(chunk);
+    record.cells[k] = key;
+  }
+
+  private chunkIn(record: Rec): void {
+    this.levels.forEach((level, k) => {
+      if (level) this.addToLevel(record, level, k);
+    });
+    record.chunked = true;
+  }
+
+  private chunkOut(record: Rec): void {
+    this.forEachCell(record, (chunk, level) => {
+      chunk.ids.delete(record.annotation.id);
+      if (chunk.ids.size === 0) {
+        this.destroyChunk(chunk);
+        level.chunks.delete(chunk.key);
+        return;
+      }
+      chunk.contentDirty = true;
+      this.markChunkDirty(chunk);
+    });
+    record.cells = [];
+    record.chunked = false;
+  }
+
+  private forEachCell(record: Rec, fn: (chunk: Chunk, level: Level) => void): void {
+    for (let k = 0; k < record.cells.length; k++) {
+      const key = record.cells[k];
+      const level = this.levels[k];
+      const chunk = key !== undefined ? level?.chunks.get(key) : undefined;
+      if (chunk && level) fn(chunk, level);
+    }
+  }
+
+  private markChunkDirty(chunk: Chunk): void {
+    chunk.dirty = true;
+    if (chunk.building) {
+      // Its id snapshot is stale; start over next time.
+      destroyParts(chunk.building.parts);
+      chunk.building.mesh = null;
+      chunk.building = null;
+    }
+  }
+
+  private visibleIn(level: Level, bounds: Rect): Chunk[] {
+    const out: Chunk[] = [];
+    for (const chunk of level.chunks.values()) {
+      if (chunk.contentDirty) this.recomputeContent(chunk);
+      if (chunk.content && intersects(chunk.content, bounds)) out.push(chunk);
+    }
+    return out;
+  }
+
+  private recomputeContent(chunk: Chunk): void {
+    let rect: Rect | null = null;
+    for (const id of chunk.ids) {
+      const bounds = this.records.get(id)?.bounds;
+      if (bounds) rect = rect ? unionRect(rect, bounds) : { ...bounds };
+    }
+    chunk.content = rect;
+    chunk.contentDirty = false;
+  }
+
+  /** Draws up to `budget` vertices of chunk `c`. Returns the budget left. */
+  private advanceBuild(
+    chunk: Chunk,
+    bucket: number,
+    ctx: MutableContext,
+    budget: number,
+    deadline = Number.POSITIVE_INFINITY,
+  ): number {
+    if (!chunk.building || chunk.building.bucket !== bucket) {
+      if (chunk.building) destroyParts(chunk.building.parts);
+      chunk.building = {
+        bucket,
+        ids: [...chunk.ids],
+        i: 0,
+        parts: [],
+        cur: null,
+        curCost: 0,
+        mesh: null,
+        deferSwap: !!chunk.built && !chunk.dirty,
+        baked: false,
+      };
+      if (chunk.ready) {
+        destroyParts(chunk.ready.parts);
+        chunk.ready = null;
+      }
+      chunk.dirty = false;
+    }
+    const build = chunk.building;
+    const partBudget = this.options.partBudget ?? 4_000;
+    let n = 0;
+    while (build.i < build.ids.length && budget > 0) {
+      // Check the clock now and then; tessellating a part (prepare) is the costly step.
+      if ((++n & 31) === 0 && performance.now() > deadline) break;
+      const id = build.ids[build.i++];
+      if (id === undefined) break;
+      const record = this.records.get(id);
+      if (!record?.chunked) continue;
+      const state = this.states.get(id);
+      if (state?.hidden) continue;
+      const base =
+        state && (state.selected || state.hovered)
+          ? { ...state, selected: false, hovered: false }
+          : (state ?? EMPTY_STATE);
+      const style = resolveStyle(this.styleFn(record.annotation, base));
+      if (!style.visible) continue;
+      const r = this.renderer(record.annotation.shape.type);
+      const bounds = record.bounds;
+      if (
+        ctx.simplified &&
+        r.dot !== false &&
+        Math.max(bounds.width, bounds.height) * ctx.scale < DOT_PX
+      ) {
+        // A few screen px: a square in the shape's color, 4 vertices in the chunk mesh.
+        build.mesh ??= new MeshBuilder();
+        buildDot(
+          build.mesh,
+          bounds,
+          packColor(style.stroke ?? style.fill ?? 0xffffff, Math.max(style.strokeAlpha, 0.6)),
+          ctx.pixel,
+        );
+        if (build.mesh.vertexCount >= MESH_PART_VERTS) this.flushMesh(chunk, build);
+        budget -= 1;
+        continue;
+      }
+      ctx.state = base; // reused object: no allocation per shape
+      if (r.build) {
+        build.mesh ??= new MeshBuilder();
+        r.build(build.mesh, record.annotation.shape, style, ctx);
+        if (build.mesh.baked) build.baked = true;
+        if (build.mesh.vertexCount >= MESH_PART_VERTS) this.flushMesh(chunk, build);
+        budget -= record.cost;
+        continue;
+      }
+      if (!build.cur || build.curCost >= partBudget) {
+        if (build.cur) this.options.prepare?.(build.cur);
+        build.cur = new Graphics();
+        build.baked = true;
+        build.cur.visible = false;
+        this.band(chunk.z).addChild(build.cur);
+        build.parts.push(build.cur);
+        build.curCost = 0;
+      }
+      r.draw(build.cur, record.annotation.shape, style, ctx);
+      build.curCost += record.cost;
+      budget -= record.cost;
+    }
+    if (build.i >= build.ids.length && build.cur) this.options.prepare?.(build.cur);
+    if (build.i >= build.ids.length) this.flushMesh(chunk, build);
+    if (build.i >= build.ids.length && build.deferSwap) {
+      chunk.ready = { bucket: build.bucket, parts: build.parts, zoomFree: !build.baked };
+      chunk.building = null;
+    } else if (build.i >= build.ids.length) {
+      // Swap the finished back buffer in.
+      if (chunk.ready) {
+        destroyParts(chunk.ready.parts);
+        chunk.ready = null;
+      }
+      const wasShown = this.shown.has(chunk);
+      if (chunk.built) destroyParts(chunk.built.parts);
+      chunk.built = { bucket: build.bucket, parts: build.parts, zoomFree: !build.baked };
+      chunk.building = null;
+      chunk.shown = false;
+      if (wasShown) setPartsVisible(chunk, true);
+    }
+    return budget;
+  }
+
+  private flushMesh(chunk: Chunk, build: Build): void {
+    const mesh = build.mesh?.finish();
+    if (!mesh) return;
+    mesh.visible = false;
+    this.band(chunk.z).addChild(mesh);
+    build.parts.push(mesh);
+  }
+
+  private destroyChunk(chunk: Chunk): void {
+    if (chunk.built) destroyParts(chunk.built.parts);
+    if (chunk.building) {
+      destroyParts(chunk.building.parts);
+    }
+    if (chunk.ready) destroyParts(chunk.ready.parts);
+    chunk.built = null;
+    chunk.building = null;
+    chunk.ready = null;
+    this.shown.delete(chunk);
+  }
+
+  private evict(now: number): void {
+    const keep = this.options.evictMs ?? 8000;
+    for (let k = 0; k < this.levels.length; k++) {
+      const level = this.levels[k];
+      if (!level || k === this.targetLevel || k === this.displayLevel) continue;
+      for (const chunk of level.chunks.values()) {
+        if (chunk.built && now - chunk.lastUsed > keep) this.destroyChunk(chunk);
+      }
+    }
+  }
+
+  // ---------- record internals ----------
+
+  private makeRec(annotation: Annotation): Rec {
+    const r = this.renderer(annotation.shape.type);
+    const bounds = r.bounds(annotation.shape);
+    this.maxDimension = Math.max(this.maxDimension, bounds.width, bounds.height);
+    return {
+      annotation,
+      bounds,
+      cost: r.cost?.(annotation.shape) ?? 8,
+      chunked: false,
+      cells: [],
+      active: null,
+    };
+  }
+
+  private drawSingle(
+    graphics: Graphics,
+    record: Rec,
+    state: AnnotationState,
+    ctx: MutableContext,
+  ): void {
+    graphics.clear();
+    if (state.hidden) return;
+    const style = resolveStyle(this.styleFn(record.annotation, state));
+    if (!style.visible) return;
+    ctx.state = state;
+    this.renderer(record.annotation.shape.type).draw(graphics, record.annotation.shape, style, ctx);
+  }
+
+  private dropActive(record: Rec): void {
+    if (!record.active) return;
+    record.active.g.destroy();
+    record.active = null;
+    this.actives.delete(record);
+  }
+
+  private dropHighlight(id: string): void {
+    const h = this.highlights.get(id);
+    if (!h) return;
+    h.g.destroy();
+    this.highlights.delete(id);
+  }
+}
+
+function setPartsVisible(chunk: Chunk, on: boolean): void {
+  if (chunk.shown === on || !chunk.built) return;
+  for (const g of chunk.built.parts) g.visible = on;
+  chunk.shown = on;
+}
+
+function dist(rect: Rect | null, x: number, y: number): number {
+  if (!rect) return Infinity;
+  return Math.hypot(rect.x + rect.width / 2 - x, rect.y + rect.height / 2 - y);
+}

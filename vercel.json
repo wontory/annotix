@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "pnpm --filter @annotix/playground prepare:image && pnpm --filter @annotix/playground build",
+  "outputDirectory": "apps/playground/dist"
+}

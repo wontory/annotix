@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "semi": true,
+  "singleQuote": true,
+  "jsxSingleQuote": false,
+  "trailingComma": "all",
+  "proseWrap": "never",
+  "sortImports": {
+    "groups": ["builtin", "external", "subpath", "internal", ["parent", "sibling", "index"]],
+    "internalPattern": ["@/"]
+  },
+  "ignorePatterns": [
+    "**/dist",
+    "**/node_modules",
+    "**/.turbo",
+    "**/styled-system",
+    "**/CHANGELOG.md",
+    "benchmarks/results"
+  ]
+}

@@ -1,0 +1,36 @@
+import type { Annotix } from '@annotix/pixi';
+
+/**
+ * Tab / Shift+Tab: select the next / previous label on screen in reading order (top, then left),
+ * wrapping around. One linear pass over what's in view, no sort, so it stays cheap when
+ * zoomed out over many thousands of labels. Pans (never zooms) to keep the pick on screen.
+ */
+export function selectAdjacent(engine: Annotix, dir: 1 | -1): string | undefined {
+  const current = engine.getIdsWithState('selected')[0];
+  const rect = current ? engine.getBounds(current) : undefined;
+  // Key: [y, x, id]. Compare lexicographically.
+  const cmp = (ay: number, ax: number, aid: string, by: number, bx: number, bid: string) =>
+    ay - by || ax - bx || (aid < bid ? -1 : aid > bid ? 1 : 0);
+  let best: { id: string; x: number; y: number } | undefined;
+  let wrap: { id: string; x: number; y: number } | undefined;
+  for (const annotation of engine.query(engine.getVisibleBounds())) {
+    if (annotation.id === current || !engine.isVisible(annotation.id)) continue;
+    const bounds = engine.getBounds(annotation.id);
+    if (!bounds) continue;
+    const ahead =
+      current && rect
+        ? cmp(bounds.y, bounds.x, annotation.id, rect.y, rect.x, current) * dir > 0
+        : true;
+    if (ahead) {
+      if (!best || cmp(bounds.y, bounds.x, annotation.id, best.y, best.x, best.id) * dir < 0)
+        best = { id: annotation.id, x: bounds.x, y: bounds.y };
+    } else if (!wrap || cmp(bounds.y, bounds.x, annotation.id, wrap.y, wrap.x, wrap.id) * dir < 0) {
+      wrap = { id: annotation.id, x: bounds.x, y: bounds.y };
+    }
+  }
+  const pick = best ?? wrap;
+  if (!pick) return undefined;
+  engine.setExclusiveState('selected', [pick.id]);
+  engine.reveal(pick.id);
+  return pick.id;
+}
