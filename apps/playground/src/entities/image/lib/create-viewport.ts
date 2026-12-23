@@ -3,8 +3,9 @@ import { createOsdViewport } from '@annotix/osd';
 import { createImageViewport } from '@annotix/pixi';
 import OpenSeadragon from 'openseadragon';
 
-import { SLIDE, SOURCES } from '../model/sources';
+import { SOURCES } from '../model/sources';
 import type { Source } from '../model/sources';
+import { slideThumbnailUrl, slideTileSource } from './dicom-slide';
 import { osdTileSource, syntheticPhoto, syntheticSlide, syntheticThumbnail } from './synthetic';
 
 /**
@@ -26,16 +27,7 @@ export async function createSourceViewport(
       source === 'landscape'
         ? '/landscape/babel.dzi'
         : source === 'slide'
-          ? {
-              Image: {
-                xmlns: 'http://schemas.microsoft.com/deepzoom/2008',
-                Url: SLIDE.url,
-                Format: 'jpeg',
-                Overlap: '1',
-                TileSize: '510',
-                Size: { Width: String(SLIDE.width), Height: String(SLIDE.height) },
-              },
-            }
+          ? slideTileSource()
           : osdTileSource(syntheticSlide(size.width, size.height)),
     crossOriginPolicy: 'Anonymous',
     showNavigationControl: false,
@@ -72,7 +64,7 @@ export function sourceThumbnail(source: Source): string | HTMLCanvasElement {
     case 'landscape':
       return `/landscape/babel_files/${dziLevel(size, 510)}/0_0.jpeg`;
     case 'slide':
-      return `${SLIDE.url}${dziLevel(size, 510)}/0_0.jpeg`;
+      return slideThumbnailUrl();
   }
 }
 

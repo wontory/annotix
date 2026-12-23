@@ -3,13 +3,27 @@ import type { Size } from '@annotix/core';
 export type Source = 'landscape' | 'slide' | 'gigapixel' | 'photo';
 
 /**
- * A real whole-slide image: OpenSlide's public test data (Hamamatsu NDPI "OS-1", H&E stain),
- * served as Deep Zoom tiles from the OpenSlide demo bucket (CORS enabled).
+ * A real whole-slide image: TCGA-DU-7300 (TCGA-LGG, FFPE H&E, CC BY 3.0) from the NCI Imaging
+ * Data Commons, read straight from its public DICOMweb proxy for viewers (CORS enabled).
+ * The DICOM pyramid has 1×, 4×, 16× and 32× levels of 240 px frames plus a thumbnail.
  */
 export const SLIDE = {
-  width: 122_880,
-  height: 110_592,
-  url: 'https://openslide-demo-site.s3.dualstack.us-east-2.amazonaws.com/hamamatsu/os-1/slide_files/',
+  width: 111_552,
+  height: 63_155,
+  dicomweb:
+    'https://proxy.imaging.datacommons.cancer.gov/current/viewer-only-no-downloads-see-tinyurl-dot-com-slash-3j3d9jyp/dicomWeb',
+  study: '2.25.147491078891690248552488589436202370211',
+  series: '1.3.6.1.4.1.5962.99.1.1471805016.1464679391.1637854377560.2.0',
+  frame: 240,
+  /** Downsample → SOP Instance UID, finest first. */
+  levels: [
+    [1, '1.3.6.1.4.1.5962.99.1.1471805016.1464679391.1637854377560.8.0'],
+    [4, '1.3.6.1.4.1.5962.99.1.1471805016.1464679391.1637854377560.22.0'],
+    [16, '1.3.6.1.4.1.5962.99.1.1471805016.1464679391.1637854377560.29.0'],
+    [32, '1.3.6.1.4.1.5962.99.1.1471805016.1464679391.1637854377560.36.0'],
+  ] as const,
+  /** One 1024 × 579 frame of the whole slide. */
+  thumbnail: '1.3.6.1.4.1.5962.99.1.1471805016.1464679391.1637854377560.15.0',
 };
 
 export interface SourceInfo {
@@ -32,7 +46,7 @@ export const SOURCES: Record<Source, SourceInfo> = {
   },
   slide: {
     label: '병리 슬라이드',
-    detail: '136억 px · OpenSlide 테스트 데이터',
+    detail: '70억 px · TCGA-LGG (NCI IDC, CC BY 3.0)',
     size: { width: SLIDE.width, height: SLIDE.height },
     counts: [1_000, 10_000, 100_000, 300_000],
   },
