@@ -398,7 +398,7 @@ The example app's default image is Bruegel's _The Tower of Babel_ (30,000 × 21,
 pnpm --filter playground prepare:image   # downloads from Wikimedia and cuts Deep Zoom tiles (~30 s, 217 MB)
 ```
 
-It also has a real pathology slide (OpenSlide test data, 13.6 gigapixels, online), a synthetic 200k × 200k image (offline) and an ordinary image (PixiJS),
+It also has a real pathology slide (TCGA-LGG H&E from [NCI Imaging Data Commons](https://portal.imaging.datacommons.cancer.gov/), CC BY 3.0, about 7 gigapixels, online), a synthetic 200k × 200k image (offline) and an ordinary image (PixiJS),
 with example tools for boxes, circles/ellipses, polygons, select/edit, brush/eraser and a ruler; union, difference and intersection of a selection; conversion to rotated boxes (minAreaRect); masks to polygons; vertex simplification; warnings, clipping and move limits for annotations outside the image; Tab to step through annotations; an annotation list (search, sort, virtual scrolling); hiding overlapping tags; a magic wand (screen capture + flood fill + `bitmapToPolygons`); locking (L); number keys to pick a class and highlight it on screen; the same minimap for every image (annotations shown, click or drag to move);
 prediction comparison (dashed, minimum score, truth only / predictions only), image adjustments and pixel grid, saving/copying the view, COCO JSON export/import, undo, a load test (up to 300k annotations), performance stats and dark/light themes. Press `?` for shortcuts.
 Pick the image in the URL, e.g. `?src=gigapixel` (E2E uses the offline synthetic image).

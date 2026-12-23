@@ -440,7 +440,7 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
     <div className={s.app}>
       <header className={s.header}>
         <h1 className={s.title}>
-          annotix <span className={s.subtitle}>playground</span>
+          Annotix <span className={s.subtitle}>Playground</span>
         </h1>
         <Separator orientation="vertical" />
         <div className={s.source}>
