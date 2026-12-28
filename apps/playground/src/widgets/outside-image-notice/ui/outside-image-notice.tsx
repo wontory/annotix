@@ -20,24 +20,27 @@ export function OutsideImageNotice({
       tone="warning"
       title={
         <>
-          이미지 밖으로 나간 레이블 <b>{ids.length.toLocaleString()}개</b>
+          Labels outside the image: <b>{ids.length.toLocaleString()}</b>
         </>
       }
     >
       <ButtonGrid>
         <Button
+          tone="warning"
           onClick={() => {
             engine.setExclusiveState('selected', ids);
             engine.focus(ids.slice(0, 200));
           }}
         >
-          선택해서 보기
+          Select and view
         </Button>
         <Button
-          title="이미지 경계에서 잘라냅니다 (완전히 밖이면 삭제, 실행 취소 가능)"
+          variant="solid"
+          tone="warning"
+          title="Cut at the image edge (deleted if fully outside; can be undone)"
           onClick={() => clipToImage(engine, history, ids)}
         >
-          모두 자르기
+          Clip all
         </Button>
       </ButtonGrid>
     </Alert>

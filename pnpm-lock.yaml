@@ -239,9 +239,9 @@ importers:
       '@fontsource/jetbrains-mono':
         specifier: ^6.0.1
         version: 6.0.1
-      '@fontsource/noto-sans-kr':
-        specifier: ^5.3.2
-        version: 5.3.2
+      '@fontsource/noto-sans':
+        specifier: ^6.0.1
+        version: 6.0.1
       '@zag-js/dialog':
         specifier: 1.49.5
         version: 1.49.5
@@ -597,8 +597,8 @@ packages:
   '@fontsource/jetbrains-mono@6.0.1':
     resolution: {integrity: sha512-MDLianKJH5ftjBiobI6ZkzSiAbdjudgtSSw2EcNQcktx0mAYdhfcVa1fQIE91Fd0Ii9BU7kYCO1LlPbAZr6PKQ==}
 
-  '@fontsource/noto-sans-kr@5.3.2':
-    resolution: {integrity: sha512-gCoLi2nOiym9pniPK9UQXMHZmRu8ZNJgn72DU7hfOXPtTmiz81cBUWZkxCJtbpU5zPiHXzoLmjRRsrgUXPUtCg==}
+  '@fontsource/noto-sans@6.0.1':
+    resolution: {integrity: sha512-MuMud34YR/x0j3q3Dq33wpXWpaVkulRICl+RhvGflNs+y8s9+g84YOndv9Tigjwm9LhbqEbjGeJB2d6Ky8++uQ==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -3091,7 +3091,7 @@ snapshots:
 
   '@fontsource/jetbrains-mono@6.0.1': {}
 
-  '@fontsource/noto-sans-kr@5.3.2': {}
+  '@fontsource/noto-sans@6.0.1': {}
 
   '@img/colour@1.1.0': {}
 

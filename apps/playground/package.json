@@ -22,7 +22,7 @@
     "@annotix/pixi": "workspace:*",
     "@annotix/react": "workspace:*",
     "@fontsource/jetbrains-mono": "^6.0.1",
-    "@fontsource/noto-sans-kr": "^5.3.2",
+    "@fontsource/noto-sans": "^6.0.1",
     "@zag-js/dialog": "1.49.5",
     "@zag-js/radio-group": "1.49.5",
     "@zag-js/react": "1.49.5",

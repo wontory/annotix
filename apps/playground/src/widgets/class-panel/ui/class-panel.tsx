@@ -2,7 +2,7 @@ import { css, cx } from '#styled-system/css/index.js';
 
 import { CLASSES } from '@/entities/annotation';
 import { hex } from '@/shared/lib';
-import { Badge, Icon, Kbd, RadioGroup, RadioItem, Section } from '@/shared/ui';
+import { Badge, Button, Icon, Kbd, RadioGroup, RadioItem, Section } from '@/shared/ui';
 
 const s = {
   row: css({
@@ -22,25 +22,6 @@ const s = {
   text: css({ flex: '1', display: 'flex', alignItems: 'center', gap: 'gap.inline', minWidth: '0' }),
   swatch: css({ flexShrink: 0, width: 'icon.xs', height: 'icon.xs', rounded: 'inset' }),
   count: css({ marginInlineStart: 'auto', fontVariantNumeric: 'tabular-nums' }),
-  eye: css({
-    display: 'inline-grid',
-    placeItems: 'center',
-    width: 'control.sm',
-    height: 'control.sm',
-    flexShrink: 0,
-    border: 'none',
-    bg: 'bg.transparent.default',
-    color: 'fg.neutral.subtle',
-    textStyle: 'body.s',
-    rounded: 'control',
-    cursor: 'pointer',
-    _hover: { color: 'fg.neutral.default', bg: 'bg.secondary.hover' },
-    _focusVisible: {
-      outlineStyle: 'solid',
-      outlineWidth: 'focus',
-      outlineColor: 'border.focus.default',
-    },
-  }),
 };
 
 export interface ClassPanelProps {
@@ -53,36 +34,36 @@ export interface ClassPanelProps {
   flashed: string | undefined;
 }
 
-export function ClassPanel(p: ClassPanelProps) {
+export function ClassPanel(props: ClassPanelProps) {
   return (
-    <Section title="클래스">
-      <RadioGroup label="클래스" value={p.classId} onValueChange={p.onClassId}>
+    <Section title="Classes">
+      <RadioGroup label="Class" value={props.classId} onValueChange={props.onClassId}>
         {CLASSES.map((c, i) => {
-          const off = p.hidden.has(c.id);
+          const off = props.hidden.has(c.id);
           return (
             <div
               key={c.id}
               className={cx('class-row', s.row)}
               data-hidden={off ? '' : undefined}
-              data-flash={p.flashed === c.id ? '' : undefined}
+              data-flash={props.flashed === c.id ? '' : undefined}
             >
               <RadioItem value={c.id} className={s.item} textClassName={s.text}>
                 <span className={s.swatch} style={{ background: hex(c.color) }} />
                 {c.name}
                 <Badge size="xs" className={s.count}>
-                  {(p.counts.get(c.id) ?? 0).toLocaleString()}
+                  {(props.counts.get(c.id) ?? 0).toLocaleString()}
                 </Badge>
                 <Kbd>{i + 1}</Kbd>
               </RadioItem>
-              <button
-                type="button"
-                className={s.eye}
+              <Button
+                variant="ghost"
+                tone={off ? 'warning' : 'neutral'}
                 aria-pressed={!off}
-                aria-label={`${c.name} ${off ? '보이기' : '숨기기'}`}
-                onClick={() => p.onToggleHidden(c.id)}
+                aria-label={`${off ? 'Show' : 'Hide'} ${c.name}`}
+                onClick={() => props.onToggleHidden(c.id)}
               >
                 <Icon name={off ? 'hide' : 'show'} />
-              </button>
+              </Button>
             </div>
           );
         })}

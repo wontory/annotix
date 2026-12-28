@@ -17,7 +17,7 @@ const kbdRecipe = sva({
       borderBlockEndWidth: 'emphasis',
       bg: 'bg.raised.default',
       color: 'fg.neutral.default',
-      // 키 이름은 기계에 입력하는 텍스트이므로 모든 크기에서 `code` 역할을 씁니다.
+      // Key names are text typed into a machine, so every size uses the `code` role.
       textStyle: 'code',
       whiteSpace: 'nowrap',
       '&:has(> kbd)': {
@@ -30,8 +30,8 @@ const kbdRecipe = sva({
   },
   variants: {
     size: {
-      // 글자는 모든 크기에서 같은 `code` 역할이므로, 크기는 키캡의 높이와 좌우 여백으로 나눕니다.
-      // xs는 글자 줄 높이 그대로(18px에 테두리 3px)이고, 그 위로 컨트롤 높이 척도를 따릅니다.
+      // The text has the same `code` role at every size, so sizes differ in height and side padding.
+      // xs is just the line height (18px plus 3px of border); the rest follow the control heights.
       xs: {
         root: { paddingInline: 'padding.compact' },
       },

@@ -34,8 +34,8 @@ const dialogRecipe = sva({
       display: 'flex',
       flexDirection: 'column',
       gap: 'rhythm.tight',
-      // 대화상자는 surface.modal까지 주어진 너비를 모두 씁니다. overlayMax는 Menu와 Popover의 너비라서
-      // 320px에서는 제목, 문단, 동작 두 개가 비좁았습니다.
+      // A dialog uses all the width it is given up to surface.modal. overlayMax is the width of menus
+      // and popovers: 320px was tight for a title, a paragraph and two actions.
       width: 'fill',
       minWidth: 'surface.overlayMin',
       maxWidth: 'surface.modal',
@@ -70,8 +70,8 @@ const dialogRecipe = sva({
       textStyle: 'body.m',
       color: 'fg.neutral.muted',
     },
-    // content 바로 안의 close trigger(아이콘)만 흐름에서 빼 top-end에 고정합니다; 제목은 그 자리만큼
-    // paddingInlineEnd로 비워 둡니다. footer의 close trigger(`asChild`)는 직계 자식이 아니라 흐름에 남습니다.
+    // Only a close trigger (icon) directly in the content leaves the flow for the top end; the title
+    // keeps room for it with paddingInlineEnd. One in the footer is no direct child, so it stays.
     closeTrigger: {
       '[data-scope=dialog][data-part=content] > &': { position: 'absolute' },
     },

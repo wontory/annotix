@@ -3,7 +3,7 @@ import * as select from '@zag-js/select';
 import { Check, ChevronsUpDown } from 'lucide-react';
 import { useId, useMemo } from 'react';
 
-import { cx, sva } from '#styled-system/css/index.js';
+import { css, cx, sva } from '#styled-system/css/index.js';
 
 import type { ControlSize } from './button';
 import { fieldClass } from './text-input';
@@ -263,6 +263,9 @@ const selectRecipe = sva({
   defaultVariants: { size: 'md' },
 });
 
+// The trigger keeps one line: a value that does not fit is cut off with an ellipsis.
+const oneLine = css({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+
 export interface SelectProps<T extends string> {
   label: string;
   value: T;
@@ -304,7 +307,7 @@ export function Select<T extends string>({
           aria-label={label}
           className={fieldClass(size, selectRecipe.raw({ size }).trigger)}
         >
-          <span {...api.getValueTextProps()} className={s.valueText}>
+          <span {...api.getValueTextProps()} className={cx(s.valueText, oneLine)}>
             {api.valueAsString}
           </span>
           <span {...api.getIndicatorProps()} className={s.indicator}>

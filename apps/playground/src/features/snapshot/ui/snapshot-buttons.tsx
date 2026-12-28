@@ -27,28 +27,30 @@ export function SnapshotButtons({ engine }: { engine: Annotix | undefined }) {
       element.download = `annotix-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
       element.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setNote('저장했습니다');
+      setNote('Saved');
     } catch {
-      setNote('저장하지 못했습니다 (이미지 서버 CORS?)');
+      setNote('Could not save (image server CORS?)');
     }
   };
   const copy = async () => {
     try {
       // Pass the promise so the copy stays inside the click's user activation.
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': png() })]);
-      setNote('클립보드에 복사했습니다');
+      setNote('Copied to the clipboard');
     } catch {
-      setNote('복사하지 못했습니다 (브라우저 권한/CORS)');
+      setNote('Could not copy (browser permission or CORS)');
     }
   };
   return (
     <>
       <ButtonGrid>
-        <Button onClick={save}>화면 저장</Button>
-        <Button onClick={copy}>화면 복사</Button>
+        <Button tone="primary" onClick={save}>
+          Save view
+        </Button>
+        <Button onClick={copy}>Copy view</Button>
       </ButtonGrid>
       <Switch checked={withLabels} onCheckedChange={setWithLabels}>
-        레이블 포함
+        Include labels
       </Switch>
       {note && <Hint>{note}</Hint>}
     </>

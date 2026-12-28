@@ -24,10 +24,10 @@ export function ViewPanel({
 }: ViewPanelProps) {
   const osd = viewer();
   return (
-    <Section title="보기">
+    <Section title="View">
       <ButtonGrid>
-        <Button onClick={() => engine?.focus(engine.getIdsWithState('selected'))}>
-          선택으로 이동 <Kbd>F</Kbd>
+        <Button tone="primary" onClick={() => engine?.focus(engine.getIdsWithState('selected'))}>
+          Go to selection <Kbd>F</Kbd>
         </Button>
         {osd && (
           <>
@@ -37,7 +37,7 @@ export function ViewPanel({
                 viewport?.setRotation(viewport.getRotation() + 90);
               }}
             >
-              90° 회전
+              Rotate 90°
             </Button>
             <Button
               onClick={() => {
@@ -45,17 +45,17 @@ export function ViewPanel({
                 viewport?.setFlip(!viewport.getFlip());
               }}
             >
-              좌우 반전
+              Flip
             </Button>
           </>
         )}
       </ButtonGrid>
       <Switch checked={minimap} onCheckedChange={onMinimap}>
-        미니맵
+        Minimap
       </Switch>
       {minimap && (
         <Switch checked={navLabels} onCheckedChange={onNavLabels}>
-          미니맵에 레이블 위치 표시
+          Show labels on the minimap
         </Switch>
       )}
       <SnapshotButtons engine={engine} />

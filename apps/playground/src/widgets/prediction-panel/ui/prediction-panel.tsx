@@ -18,14 +18,14 @@ export function PredictionPanel({
   onOptions: (patch: Partial<PredictionOptions>) => void;
 }) {
   return (
-    <Section title="예측 결과 비교">
+    <Section title="Compare predictions">
       <Switch checked={o.on} onCheckedChange={(on) => onOptions({ on })}>
-        예측 결과 겹쳐 보기 (점선)
+        Overlay predictions (dashed)
       </Switch>
       {o.on && (
         <>
           <Slider
-            label="최소 점수"
+            label="Minimum score"
             min={0}
             max={1}
             step={0.01}
@@ -34,22 +34,22 @@ export function PredictionPanel({
             onValueChange={(minScore) => onOptions({ minScore })}
           />
           <ToggleGroup
-            label="표시"
+            label="Show"
             size="sm"
             value={o.show}
             onValueChange={(show) => onOptions({ show })}
             items={[
-              ['both', '둘 다'],
-              ['truth', '정답만'],
-              ['predictions', '예측만'],
+              ['both', 'Both'],
+              ['truth', 'Truth'],
+              ['predictions', 'Predictions'],
             ]}
           />
           <Switch checked={o.fade} onCheckedChange={(fade) => onOptions({ fade })}>
-            점수만큼 흐리게
+            Fade by score
           </Switch>
           <Hint>
-            {count.toLocaleString()}개. 지금 레이블을 조금씩 어긋나게 복사한 가짜 모델 출력이라
-            편집되지 않습니다.
+            {count.toLocaleString()} predictions. Fake model output, copied from the current labels
+            with small offsets, so it cannot be edited.
           </Hint>
         </>
       )}

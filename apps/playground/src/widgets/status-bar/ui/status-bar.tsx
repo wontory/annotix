@@ -86,10 +86,10 @@ export function StatusBar() {
         {fmtZoom(engine.getTransform().scale)}
       </span>
       <Button variant="ghost" onClick={fit}>
-        맞춤 <Kbd>0</Kbd>
+        Fit <Kbd>0</Kbd>
       </Button>
       <Button variant="ghost" onClick={oneToOne}>
-        원본 크기
+        Actual size
       </Button>
     </div>
   );

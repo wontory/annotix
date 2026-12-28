@@ -13,27 +13,27 @@ import { classColor, CLASSES, className } from '../model/classes';
 export const maskLookup: { get: (id: string) => MaskData | undefined } = { get: () => undefined };
 
 /** Area in image px², per shape type. Your product would compute whatever "blob info" it needs. */
-export function area(a: Annotation): number {
-  const s = a.shape;
-  if (isShapeType(s, 'mask')) {
-    const m = maskLookup.get(s.maskId);
-    return m ? m.area() : 0;
+export function area(annotation: Annotation): number {
+  const shape = annotation.shape;
+  if (isShapeType(shape, 'mask')) {
+    const mask = maskLookup.get(shape.maskId);
+    return mask ? mask.area() : 0;
   }
   // Polygons follow the renderer's fill rule: crossing edges count once, holes subtract.
-  return shapeArea(s);
+  return shapeArea(shape);
 }
 
 const fmt = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : n.toFixed(0);
 
 /** The UI font, for text drawn on the canvas. Load it before adding the tag (see `LABEL_FONTS`). */
-const LABEL_FONT = '"Noto Sans KR", sans-serif';
+const LABEL_FONT = '"Noto Sans", sans-serif';
 
 /** The faces the info tag draws with: badge text (regular) and bare outlined text (bold). */
-export const LABEL_FONTS = ['400 12px "Noto Sans KR"', '700 12px "Noto Sans KR"'] as const;
+export const LABEL_FONTS = ['400 12px "Noto Sans"', '700 12px "Noto Sans"'] as const;
 
 /** Every character the info tag can draw. */
-export const LABEL_TEXT = `${CLASSES.map((c) => c.name).join('')}0123456789.kM px² · 잠김`;
+export const LABEL_TEXT = `${CLASSES.map((c) => c.name).join('')}0123456789.kM px² · Locked`;
 
 /** Always-on info tag drawn with GPU bitmap text: cheap enough for hundreds on screen. */
 export function infoTag(look: 'badge' | 'outline', declutter = true): PixiDecoratorSpec {
@@ -44,17 +44,19 @@ export function infoTag(look: 'badge' | 'outline', declutter = true): PixiDecora
     offset: [0, -2],
     minScreenSize: 56,
     maxCount: 400,
-    text: (a, s) => {
-      const ar = area(a);
-      return `${className(a.classId)}${ar ? ` · ${fmt(ar)}px²` : ''}${s.locked ? ' · 잠김' : ''}`;
+    text: (annotation, state) => {
+      const ar = area(annotation);
+      return `${className(annotation.classId)}${ar ? ` · ${fmt(ar)}px²` : ''}${state.locked ? ' · Locked' : ''}`;
     },
     // Badge: class-colored chip (inverted when selected). Outline: bare text that reads on any image.
     background:
-      look === 'badge' ? (a, s) => (s.selected ? 0xffffff : classColor(a.classId)) : undefined,
+      look === 'badge'
+        ? (annotation, state) => (state.selected ? 0xffffff : classColor(annotation.classId))
+        : undefined,
     color:
       look === 'badge'
-        ? (_a, s) => (s.selected ? 0x000000 : 0xffffff)
-        : (_a, s) => (s.selected ? 0xffe066 : 0xffffff),
+        ? (annotation, state) => (state.selected ? 0x000000 : 0xffffff)
+        : (annotation, state) => (state.selected ? 0xffe066 : 0xffffff),
     fontSize: look === 'outline' ? 12 : 11,
     fontFamily: LABEL_FONT,
   });
@@ -106,18 +108,18 @@ export interface CardActions {
   onBack(id: string): void;
   /** Present when the annotation can be replaced by its rotated bounding box. */
   onToBox?(id: string): void;
-  canToBox?(a: Annotation): boolean;
+  canToBox?(annotation: Annotation): boolean;
   /** Present when the annotation (a mask) can be traced into polygons. */
   onToPolygon?(id: string): void;
-  canToPolygon?(a: Annotation): boolean;
+  canToPolygon?(annotation: Annotation): boolean;
   /** Present when the annotation sticks out of the image. */
   onClip?(id: string): void;
-  isOutside?(a: Annotation): boolean;
+  isOutside?(annotation: Annotation): boolean;
   /** Lock / unlock: locked labels are shown but can't be edited. */
   onLock?(id: string): void;
   /** Present for polygons/polylines with many vertices. */
   onSimplify?(id: string): void;
-  vertexCount?(a: Annotation): number;
+  vertexCount?(annotation: Annotation): number;
 }
 
 export function selectionCard(
@@ -134,42 +136,42 @@ export function selectionCard(
     keepInView: 8,
     maxCount: 5,
     withState: 'selected',
-    create(a, state, ctx) {
-      const el = document.createElement('div');
-      el.className = cardStyle.root;
-      selectionCard(actions, enabled).update?.(el, a, state, ctx);
-      return el;
+    create(annotation, state, ctx) {
+      const element = document.createElement('div');
+      element.className = cardStyle.root;
+      selectionCard(actions, enabled).update?.(element, annotation, state, ctx);
+      return element;
     },
-    update(el, a, state, ctx) {
-      el.innerHTML = '';
+    update(element, annotation, state, ctx) {
+      element.innerHTML = '';
       const locked = !!state.locked;
       const rows: [string, string][] = [
-        ['ID', a.id],
-        ['클래스', className(a.classId)],
-        ['도형', a.shape.type],
+        ['ID', annotation.id],
+        ['Class', className(annotation.classId)],
+        ['Shape', annotation.shape.type],
         // Lines have no area: show their length instead.
-        a.shape.type === 'polyline'
-          ? ['길이', `${fmt(shapeLength(a.shape))} px`]
-          : ['면적', `${fmt(area(a))} px²`],
-        ['크기', `${ctx.bounds.width.toFixed(0)} × ${ctx.bounds.height.toFixed(0)}`],
+        annotation.shape.type === 'polyline'
+          ? ['Length', `${fmt(shapeLength(annotation.shape))} px`]
+          : ['Area', `${fmt(area(annotation))} px²`],
+        ['Size', `${ctx.bounds.width.toFixed(0)} × ${ctx.bounds.height.toFixed(0)}`],
       ];
-      const nv = actions.vertexCount?.(a) ?? 0;
-      if (nv) rows.push(['꼭짓점', nv.toLocaleString()]);
-      if (actions.isOutside?.(a)) rows.push(['경고', '이미지 밖으로 나감']);
-      if (locked) rows.push(['상태', '잠김 (편집 불가)']);
+      const nv = actions.vertexCount?.(annotation) ?? 0;
+      if (nv) rows.push(['Vertices', nv.toLocaleString()]);
+      if (actions.isOutside?.(annotation)) rows.push(['Warning', 'Outside the image']);
+      if (locked) rows.push(['Status', 'Locked (no edits)']);
       const list = document.createElement('dl');
       list.className = cardStyle.rows;
       for (const [k, v] of rows) {
-        const dt = document.createElement('dt');
+        const node = document.createElement('dt');
         const dd = document.createElement('dd');
-        dt.className = cardStyle.key;
+        node.className = cardStyle.key;
         dd.className = cardStyle.value;
-        if (k === '경고' || k === '상태') dd.dataset.warn = '';
-        dt.textContent = k;
+        if (k === 'Warning' || k === 'Status') dd.dataset.warn = '';
+        node.textContent = k;
         dd.textContent = v;
-        list.append(dt, dd);
+        list.append(node, dd);
       }
-      el.appendChild(list);
+      element.appendChild(list);
       const bar = document.createElement('nav');
       bar.className = cardStyle.actions;
       const button = (label: string, title: string, fn: () => void, danger = false) => {
@@ -179,30 +181,34 @@ export function selectionCard(
         btn.textContent = label;
         btn.title = title;
         // Keep the viewer from panning when the button is pressed.
-        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('pointerdown', (event) => event.stopPropagation());
         btn.addEventListener('click', fn);
         bar.appendChild(btn);
       };
       if (actions.onLock)
-        button(locked ? '잠금 해제' : '잠금', '편집 잠금 (L)', () => actions.onLock?.(a.id));
+        button(locked ? 'Unlock' : 'Lock', 'Lock against edits (L)', () =>
+          actions.onLock?.(annotation.id),
+        );
       if (!locked) {
-        button('맨 앞', '맨 앞으로 (Ctrl+])', () => actions.onFront(a.id));
-        button('맨 뒤', '맨 뒤로 (Ctrl+[)', () => actions.onBack(a.id));
-        if (actions.onToBox && actions.canToBox?.(a))
-          button('박스로', '최소 회전 박스로 바꾸기 (minAreaRect)', () => actions.onToBox?.(a.id));
-        if (actions.onToPolygon && actions.canToPolygon?.(a))
-          button('폴리곤으로', '마스크 외곽선을 폴리곤으로 바꾸기', () =>
-            actions.onToPolygon?.(a.id),
+        button('Front', 'Bring to front (Ctrl+])', () => actions.onFront(annotation.id));
+        button('Back', 'Send to back (Ctrl+[)', () => actions.onBack(annotation.id));
+        if (actions.onToBox && actions.canToBox?.(annotation))
+          button('To box', 'Convert to the smallest rotated box (minAreaRect)', () =>
+            actions.onToBox?.(annotation.id),
+          );
+        if (actions.onToPolygon && actions.canToPolygon?.(annotation))
+          button('To polygon', 'Trace the mask outline into polygons', () =>
+            actions.onToPolygon?.(annotation.id),
           );
         if (actions.onSimplify && nv > 8)
-          button('단순화', '화면에서 1.5px 이하로 굽은 꼭짓점 없애기', () =>
-            actions.onSimplify?.(a.id),
+          button('Simplify', 'Drop vertices that bend less than 1.5 px on screen', () =>
+            actions.onSimplify?.(annotation.id),
           );
-        if (actions.onClip && actions.isOutside?.(a))
-          button('자르기', '이미지 경계에서 잘라내기', () => actions.onClip?.(a.id));
-        button('삭제', '삭제 (Delete)', () => actions.onDelete(a.id), true);
+        if (actions.onClip && actions.isOutside?.(annotation))
+          button('Clip', 'Cut at the image edge', () => actions.onClip?.(annotation.id));
+        button('Delete', 'Delete (Del)', () => actions.onDelete(annotation.id), true);
       }
-      el.appendChild(bar);
+      element.appendChild(bar);
     },
     updateOnZoom: false,
   };
@@ -223,17 +229,17 @@ export const imageLabel: HtmlDecoratorSpec<HTMLDivElement> = {
   anchor: 'center',
   minScreenSize: 120,
   maxCount: 60,
-  create(a, state, ctx) {
-    const el = document.createElement('div');
-    el.className = imageLabelClass;
-    imageLabel.update?.(el, a, state, ctx);
-    return el;
+  create(annotation, state, ctx) {
+    const element = document.createElement('div');
+    element.className = imageLabelClass;
+    imageLabel.update?.(element, annotation, state, ctx);
+    return element;
   },
-  update(el, a, _state, ctx) {
+  update(element, annotation, _state, ctx) {
     // Font size in image px, relative to the annotation, so it scales with the image.
     const size = Math.max(ctx.bounds.width, ctx.bounds.height) / 8;
-    el.style.fontSize = `${size}px`;
-    el.style.translate = '-50% -50%';
-    el.textContent = className(a.classId);
+    element.style.fontSize = `${size}px`;
+    element.style.translate = '-50% -50%';
+    element.textContent = className(annotation.classId);
   },
 };

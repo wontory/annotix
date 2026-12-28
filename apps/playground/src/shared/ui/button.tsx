@@ -8,8 +8,8 @@ const buttonRecipe = sva({
   slots: ['root'],
   base: {
     root: {
-      // 아이콘 전용 버튼 세 가지(단독 glyph, 숨긴 레이블 옆 glyph, `data-icon-only` part)를
-      // 가려내는 선택자입니다. 느슨히 하면 텍스트 레이블이 있는 Clipboard trigger까지 정사각형이 됩니다.
+      // Matches the three kinds of icon-only button (a lone glyph, a glyph beside a hidden label, a
+      // `data-icon-only` part). Any looser and a clipboard trigger with a text label turns square too.
       '&:is([aria-label]:has(> svg:only-child), :has(> svg:first-child + [data-visually-hidden]:last-child), [data-icon-only])':
         { paddingInline: 'padding.none' },
       '& > svg': { flexShrink: 0 },

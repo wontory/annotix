@@ -67,24 +67,24 @@ export function ImageAdjust({ engine, gamma }: { engine: Annotix | undefined; ga
   return (
     <>
       <Section
-        title="이미지 표시"
+        title="Image display"
         action={
           changed && (
             <Button variant="ghost" tone="primary" onClick={() => setF(DEFAULT_FILTER)}>
-              초기화
+              Reset
             </Button>
           )
         }
       >
-        {slider('brightness', '밝기', 3)}
-        {slider('contrast', '대비', 3)}
-        {slider('saturation', '채도', 2)}
-        {gamma && slider('gamma', '감마', 3)}
+        {slider('brightness', 'Brightness', 3)}
+        {slider('contrast', 'Contrast', 3)}
+        {slider('saturation', 'Saturation', 2)}
+        {gamma && slider('gamma', 'Gamma', 3)}
         <div className={s.chips}>
           {(['r', 'g', 'b'] as const).map((c) => (
             <Toggle
               key={c}
-              aria-label={`${c.toUpperCase()} 채널`}
+              aria-label={`${c.toUpperCase()} channel`}
               pressed={f.channels[c]}
               onPressedChange={(on) => setF({ ...f, channels: { ...f.channels, [c]: on } })}
             >
@@ -92,28 +92,28 @@ export function ImageAdjust({ engine, gamma }: { engine: Annotix | undefined; ga
             </Toggle>
           ))}
           <Toggle pressed={f.invert} onPressedChange={(invert) => setF({ ...f, invert })}>
-            반전
+            Invert
           </Toggle>
         </div>
       </Section>
-      <Section title="가이드">
+      <Section title="Guides">
         <Switch checked={guides.pixel} onCheckedChange={(pixel) => setGuides({ ...guides, pixel })}>
-          픽셀 격자 (8배 이상 확대 시)
+          Pixel grid (from 8× zoom)
         </Switch>
         <Switch checked={guides.cross} onCheckedChange={(cross) => setGuides({ ...guides, cross })}>
-          십자 커서
+          Crosshair
         </Switch>
         <div className={s.row}>
           <Switch
             checked={guides.grid > 0}
             onCheckedChange={(on) => setGuides({ ...guides, grid: on ? 500 : 0 })}
           >
-            격자선
+            Grid lines
           </Switch>
           {guides.grid > 0 && (
             <Select
               className={s.grid}
-              label="격자 간격"
+              label="Grid spacing"
               value={String(guides.grid)}
               onValueChange={(v) => setGuides({ ...guides, grid: Number(v) })}
               items={GRIDS}

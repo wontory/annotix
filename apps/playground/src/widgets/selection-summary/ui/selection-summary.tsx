@@ -145,10 +145,10 @@ export function SelectionSummary({
     });
   return (
     <Section
-      title={`선택 ${ids.length.toLocaleString()}개`}
+      title={`${ids.length.toLocaleString()} selected`}
       action={
         free.length < ids.length && (
-          <Badge tone="warning">잠김 {(ids.length - free.length).toLocaleString()}</Badge>
+          <Badge tone="warning">{(ids.length - free.length).toLocaleString()} locked</Badge>
         )
       }
     >
@@ -160,7 +160,7 @@ export function SelectionSummary({
               key={c.id}
               type="button"
               className={s.bar}
-              title={`모두 ${c.name}(으)로 변경`}
+              title={`Change all to ${c.name}`}
               onClick={() => relabel(c.id)}
             >
               <span className={s.swatch} style={{ background: hex(c.color) }} />
@@ -175,8 +175,8 @@ export function SelectionSummary({
         })}
       </div>
       <ButtonGrid>
-        <Button onClick={() => engine.focus(ids)}>
-          모두 보기 <Kbd>F</Kbd>
+        <Button variant="solid" tone="primary" onClick={() => engine.focus(ids)}>
+          View all <Kbd>F</Kbd>
         </Button>
         <Button
           onClick={() =>
@@ -185,7 +185,7 @@ export function SelectionSummary({
             })
           }
         >
-          맨 앞으로 <Kbd>Ctrl+]</Kbd>
+          To front <Kbd>Ctrl+]</Kbd>
         </Button>
         <Button
           onClick={() =>
@@ -194,61 +194,76 @@ export function SelectionSummary({
             })
           }
         >
-          맨 뒤로 <Kbd>Ctrl+[</Kbd>
+          To back <Kbd>Ctrl+[</Kbd>
         </Button>
         <Button onClick={() => toggleLock(engine, ids)}>
-          {ids.every((id) => isLocked(engine, id)) ? '모두 잠금 해제' : '모두 잠금'} <Kbd>L</Kbd>
+          {ids.every((id) => isLocked(engine, id)) ? 'Unlock all' : 'Lock all'} <Kbd>L</Kbd>
         </Button>
         <Button tone="danger" onClick={remove} disabled={!free.length}>
-          모두 삭제 <Kbd>Del</Kbd>
+          Delete all <Kbd>Del</Kbd>
         </Button>
       </ButtonGrid>
       {ids.some((id) => canFitBox(engine.get(id))) && (
         <Button
-          title="폴리곤·타원·마스크 등을 각각 최소 회전 박스(minAreaRect)로 바꿉니다"
+          variant="solid"
+          tone="neutral"
+          title="Turns each polygon, ellipse or mask into its smallest rotated box (minAreaRect)"
           onClick={() => fitRotatedBoxes(engine, history, ids, masks)}
         >
-          모두 회전 박스로 ({ids.filter((id) => canFitBox(engine.get(id))).length}개)
+          All to rotated boxes ({ids.filter((id) => canFitBox(engine.get(id))).length})
         </Button>
       )}
       {ids.some((id) => canTracePolygon(engine.get(id))) && (
         <Button
-          title="마스크 외곽선을 따라 폴리곤으로 바꿉니다 (덩어리마다 하나, 구멍 유지)"
+          variant="solid"
+          tone="neutral"
+          title="Traces mask outlines into polygons (one per blob, holes kept)"
           onClick={() => masksToPolygons(engine, history, ids, masks)}
         >
-          마스크를 폴리곤으로 ({ids.filter((id) => canTracePolygon(engine.get(id))).length}개)
+          Masks to polygons ({ids.filter((id) => canTracePolygon(engine.get(id))).length})
         </Button>
       )}
       {ids.some((id) => canSimplify(engine.get(id))) && (
         <Button
-          title="폴리곤·폴리라인에서 화면상 1.5px 이하로 굽은 꼭짓점을 없앱니다"
+          variant="solid"
+          tone="neutral"
+          title="Drops polygon and polyline vertices that bend less than 1.5 px on screen"
           onClick={() => simplifyShapes(engine, history, ids, 1.5 * engine.pixelSize)}
         >
-          꼭짓점 단순화 ({ids.filter((id) => canSimplify(engine.get(id))).length}개)
+          Simplify vertices ({ids.filter((id) => canSimplify(engine.get(id))).length})
         </Button>
       )}
       {solids.length >= 2 && (
         <>
-          <h3 className={s.subtitle}>도형 합성 ({solids.length}개)</h3>
+          <h3 className={s.subtitle}>Combine shapes ({solids.length})</h3>
           <ButtonGrid columns={3}>
-            <Button title="하나의 폴리곤으로 합칩니다" onClick={() => combine('union')}>
-              합치기
+            <Button
+              tone="primary"
+              title="Joins them into one polygon"
+              onClick={() => combine('union')}
+            >
+              Merge
             </Button>
             <Button
-              title="가장 큰 도형에서 나머지 영역을 잘라냅니다"
+              tone="primary"
+              title="Cuts the others out of the largest shape"
               onClick={() => combine('subtract')}
             >
-              빼기
+              Subtract
             </Button>
-            <Button title="모두 겹치는 영역만 남깁니다" onClick={() => combine('intersect')}>
-              교집합
+            <Button
+              tone="primary"
+              title="Keeps only the area they all share"
+              onClick={() => combine('intersect')}
+            >
+              Intersect
             </Button>
           </ButtonGrid>
         </>
       )}
       <Hint>
-        클래스를 누르면 선택 전체가 그 클래스로 바뀝니다. 합성 결과는 가장 큰 도형의 클래스를
-        따릅니다
+        Click a class to move the whole selection to it. A combined shape takes the class of the
+        largest one.
       </Hint>
     </Section>
   );

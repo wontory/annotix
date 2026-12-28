@@ -6,15 +6,15 @@ import type { ToolId } from '@/features/annotate';
 import { Icon, Kbd, Separator, Slider, Switch, Toggle, Tooltip } from '@/shared/ui';
 
 export const TOOLS: { id: ToolId; label: string; key: string; group: number }[] = [
-  { id: 'pan', label: '이동', key: 'h', group: 0 },
-  { id: 'select', label: '선택', key: 'v', group: 0 },
-  { id: 'bbox', label: '박스', key: 'b', group: 1 },
-  { id: 'ellipse', label: '원/타원', key: 'e', group: 1 },
-  { id: 'polygon', label: '폴리곤', key: 'p', group: 1 },
-  { id: 'brush', label: '브러시', key: 'm', group: 2 },
-  { id: 'eraser', label: '지우개', key: 'x', group: 2 },
-  { id: 'wand', label: '마술봉', key: 'w', group: 2 },
-  { id: 'measure', label: '자 (거리)', key: 'r', group: 3 },
+  { id: 'pan', label: 'Pan', key: 'h', group: 0 },
+  { id: 'select', label: 'Select', key: 'v', group: 0 },
+  { id: 'bbox', label: 'Box', key: 'b', group: 1 },
+  { id: 'ellipse', label: 'Ellipse', key: 'e', group: 1 },
+  { id: 'polygon', label: 'Polygon', key: 'p', group: 1 },
+  { id: 'brush', label: 'Brush', key: 'm', group: 2 },
+  { id: 'eraser', label: 'Eraser', key: 'x', group: 2 },
+  { id: 'wand', label: 'Magic wand', key: 'w', group: 2 },
+  { id: 'measure', label: 'Ruler', key: 'r', group: 3 },
 ];
 
 // Tools that create or move shapes: the only ones the image-bounds clamp applies to.
@@ -86,17 +86,17 @@ const s = {
   }),
 };
 
-export function ToolRail({ tool, onTool }: { tool: ToolId; onTool: (t: ToolId) => void }) {
+export function ToolRail({ tool, onTool }: { tool: ToolId; onTool: (tool: ToolId) => void }) {
   return (
-    <fieldset className={s.rail} aria-label="도구">
-      {TOOLS.map((t, i) => (
-        <Fragment key={t.id}>
-          {i > 0 && TOOLS[i - 1]?.group !== t.group && <Separator />}
+    <fieldset className={s.rail} aria-label="Tools">
+      {TOOLS.map((item, i) => (
+        <Fragment key={item.id}>
+          {i > 0 && TOOLS[i - 1]?.group !== item.group && <Separator />}
           <Tooltip
             placement="right"
             content={
               <>
-                {t.label} <span className={s.tipKey}>{t.key.toUpperCase()}</span>
+                {item.label} <span className={s.tipKey}>{item.key.toUpperCase()}</span>
               </>
             }
           >
@@ -104,11 +104,11 @@ export function ToolRail({ tool, onTool }: { tool: ToolId; onTool: (t: ToolId) =
               <Toggle
                 {...trigger}
                 size="md"
-                aria-label={t.label}
-                pressed={tool === t.id}
-                onPressedChange={() => onTool(t.id)}
+                aria-label={item.label}
+                pressed={tool === item.id}
+                onPressedChange={() => onTool(item.id)}
               >
-                <Icon name={t.id} />
+                <Icon name={item.id} />
               </Toggle>
             )}
           </Tooltip>
@@ -129,45 +129,45 @@ export interface ToolOptionsProps {
 }
 
 /** The bar over the viewer: what the current tool does and its settings. */
-export function ToolOptions(p: ToolOptionsProps) {
-  const t = TOOLS.find((x) => x.id === p.tool);
-  const hint = hintFor(p.tool);
+export function ToolOptions(props: ToolOptionsProps) {
+  const current = TOOLS.find((x) => x.id === props.tool);
+  const hint = hintFor(props.tool);
   return (
-    <div className={s.bar} role="toolbar" aria-label="도구 옵션">
+    <div className={s.bar} role="toolbar" aria-label="Tool options">
       <span className={s.name}>
-        <Icon name={p.tool} />
-        {t?.label}
-        <Kbd>{t?.key.toUpperCase()}</Kbd>
+        <Icon name={props.tool} />
+        {current?.label}
+        <Kbd>{current?.key.toUpperCase()}</Kbd>
       </span>
-      {(p.tool === 'brush' || p.tool === 'eraser') && (
+      {(props.tool === 'brush' || props.tool === 'eraser') && (
         <Slider
           inline
           size="sm"
           className={s.slider}
-          label="크기"
+          label="Size"
           min={2}
           max={200}
-          value={p.brushSize}
+          value={props.brushSize}
           format={(v) => `${v}px`}
-          onValueChange={p.onBrushSize}
+          onValueChange={props.onBrushSize}
         />
       )}
-      {p.tool === 'wand' && (
+      {props.tool === 'wand' && (
         <Slider
           inline
           size="sm"
           className={s.slider}
-          label="색 허용 범위"
+          label="Color tolerance"
           min={1}
           max={60}
-          value={p.wandTolerance}
+          value={props.wandTolerance}
           format={(v) => `${v}%`}
-          onValueChange={p.onWandTolerance}
+          onValueChange={props.onWandTolerance}
         />
       )}
-      {DRAWS.has(p.tool) && (
-        <Switch size="sm" checked={p.keepInImage} onCheckedChange={p.onKeepInImage}>
-          이미지 밖으로 못 나가게
+      {DRAWS.has(props.tool) && (
+        <Switch size="sm" checked={props.keepInImage} onCheckedChange={props.onKeepInImage}>
+          Keep inside the image
         </Switch>
       )}
       <Separator orientation="vertical" />
@@ -178,25 +178,25 @@ export function ToolOptions(p: ToolOptionsProps) {
   );
 }
 
-function hintFor(t: ToolId): string {
-  switch (t) {
+function hintFor(tool: ToolId): string {
+  switch (tool) {
     case 'pan':
-      return '드래그로 이동, 휠로 확대/축소';
+      return 'Drag to pan, scroll to zoom';
     case 'select':
-      return '클릭 선택 → 핸들로 크기·회전·꼭짓점 편집, 몸통 드래그로 이동(Shift 축 고정). 방향키 미세 이동, 1~4 클래스 변경, Shift+클릭·드래그로 여러 개 선택, Alt+클릭·더블클릭 꼭짓점 삭제';
+      return 'Click to select, then resize, rotate or edit vertices with the handles; drag the body to move (Shift locks the axis). Arrows nudge, 1–4 change the class, Shift+click or drag selects several, Alt+click or double-click deletes a vertex';
     case 'bbox':
     case 'ellipse':
-      return '드래그해서 그리기. Shift를 누르면 정사각형/정원';
+      return 'Drag to draw. Hold Shift for a square or circle';
     case 'polygon':
-      return '클릭으로 꼭짓점 추가. 첫 점을 누르거나 더블클릭/Enter로 완료, Esc로 취소';
+      return 'Click to add vertices. Click the first point, double-click or press Enter to finish, Esc to cancel';
     case 'wand':
-      return '비슷한 색 영역을 폴리곤으로. 올리면 미리보기, 클릭으로 만들기. Shift+클릭 더하기, Alt+클릭 빼기. 확대할수록 정밀합니다';
+      return 'Turns an area of similar color into a polygon. Hover to preview, click to create, Shift+click to add, Alt+click to subtract. Zoom in for more precision';
     case 'measure':
-      return '드래그해서 거리 측정 (이미지 px). Shift로 15° 단위 고정, Esc로 지우기';
+      return 'Drag to measure a distance (image px). Shift snaps to 15°, Esc clears';
     case 'brush':
     case 'eraser':
-      return t === 'brush'
-        ? '한 번 그을 때마다 새 마스크 객체. Shift+드래그는 선택된 마스크에 더해 칠하기. [ ] 크기'
-        : '선택된 마스크(없으면 누른 곳의 마스크)를 지웁니다. [ ] 크기';
+      return tool === 'brush'
+        ? 'Each stroke makes a new mask. Shift+drag paints onto the selected mask. [ ] size'
+        : 'Erases the selected mask, or the one you press on. [ ] size';
   }
 }

@@ -11,5 +11,5 @@ export function ImageSourcePicker({
   source: Source;
   onSource: (source: Source) => void;
 }) {
-  return <Select label="이미지" value={source} onValueChange={onSource} items={ITEMS} />;
+  return <Select label="Image" value={source} onValueChange={onSource} items={ITEMS} />;
 }

@@ -70,13 +70,13 @@ interface Row {
 }
 
 const SCOPES = [
-  ['view', '화면 안'],
-  ['all', '전체'],
+  ['view', 'In view'],
+  ['all', 'All'],
 ] as const;
 const SORTS = [
-  ['position', '위치순'],
-  ['size', '크기순 (외곽 박스)'],
-  ['class', '클래스순'],
+  ['position', 'By position'],
+  ['size', 'By size (outer box)'],
+  ['class', 'By class'],
 ] as const;
 
 /**
@@ -95,11 +95,11 @@ export function LabelList({ engine }: { engine: Annotix }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(MIN_HEIGHT);
   useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setHeight(el.clientHeight || MIN_HEIGHT));
-    ro.observe(el);
-    return () => ro.disconnect();
+    const element = scroller.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setHeight(element.clientHeight || MIN_HEIGHT));
+    observer.observe(element);
+    return () => observer.disconnect();
   }, []);
   const hoverId = useRef<string>(undefined);
 
@@ -126,44 +126,53 @@ export function LabelList({ engine }: { engine: Annotix }) {
     const out: Row[] = [];
     const keyA: number[] = [];
     const keyB: number[] = [];
-    const visit = (a: Annotation, b: Rect) => {
-      if (isPrediction(a)) return;
+    const visit = (annotation: Annotation, bounds: Rect) => {
+      if (isPrediction(annotation)) return;
       if (
         needle &&
-        !a.id.toLowerCase().includes(needle) &&
-        !nameOf(a.classId).toLowerCase().includes(needle) &&
-        !a.shape.type.includes(needle)
+        !annotation.id.toLowerCase().includes(needle) &&
+        !nameOf(annotation.classId).toLowerCase().includes(needle) &&
+        !annotation.shape.type.includes(needle)
       )
         return;
-      out.push({ id: a.id, classId: a.classId, type: a.shape.type, w: b.width, h: b.height });
+      out.push({
+        id: annotation.id,
+        classId: annotation.classId,
+        type: annotation.shape.type,
+        w: bounds.width,
+        h: bounds.height,
+      });
       if (sort === 'position') {
-        keyA.push(b.y);
-        keyB.push(b.x);
+        keyA.push(bounds.y);
+        keyB.push(bounds.x);
       } else if (sort === 'size') {
-        keyA.push(-b.width * b.height);
+        keyA.push(-bounds.width * bounds.height);
         keyB.push(0);
       } else {
-        keyA.push(CLASSES.findIndex((c) => c.id === a.classId));
-        keyB.push(-b.width * b.height);
+        keyA.push(CLASSES.findIndex((c) => c.id === annotation.classId));
+        keyB.push(-bounds.width * bounds.height);
       }
     };
     if (scope === 'view') engine.forEachIn(engine.getVisibleBounds(), visit, { visibleOnly: true });
-    else engine.forEach((a, b) => engine.isVisible(a.id) && visit(a, b));
+    else
+      engine.forEach(
+        (annotation, bounds) => engine.isVisible(annotation.id) && visit(annotation, bounds),
+      );
     // Radix sort of an index array by numeric keys: cheap even for 300k rows.
-    const idx = orderByKeys(keyA, keyB);
-    return Array.from(idx).flatMap((i) => out[i] ?? []);
+    const index = orderByKeys(keyA, keyB);
+    return Array.from(index).flatMap((i) => out[i] ?? []);
     // oxlint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies -- tick says when the engine changed
   }, [engine, scope, sort, q, tick]);
 
   // Keep the selected row in sight when the selection changes elsewhere (Tab, clicks).
   useEffect(() => {
-    const el = scroller.current;
+    const element = scroller.current;
     const id = selected[0];
-    if (!el || !id || selected.length !== 1) return;
+    if (!element || !id || selected.length !== 1) return;
     const i = rows.findIndex((r) => r.id === id);
     if (i < 0) return;
-    if (i * ROW < el.scrollTop || (i + 1) * ROW > el.scrollTop + el.clientHeight)
-      el.scrollTop = i * ROW - el.clientHeight / 2;
+    if (i * ROW < element.scrollTop || (i + 1) * ROW > element.scrollTop + element.clientHeight)
+      element.scrollTop = i * ROW - element.clientHeight / 2;
   }, [selected, rows]);
 
   const setHover = (id: string | undefined) => {
@@ -181,24 +190,24 @@ export function LabelList({ engine }: { engine: Annotix }) {
   return (
     <Section
       className={cx('label-list', s.root)}
-      title="레이블 목록"
-      action={<Badge className="count">{rows.length.toLocaleString()}개</Badge>}
+      title="Labels"
+      action={<Badge className="count">{rows.length.toLocaleString()}</Badge>}
     >
       <TextInput
         type="search"
-        placeholder="클래스·ID·도형 검색"
+        placeholder="Search class, ID or shape"
         value={q}
-        onChange={(e) => setQ(e.target.value)}
-        aria-label="레이블 검색"
+        onChange={(event) => setQ(event.target.value)}
+        aria-label="Search labels"
       />
       <ButtonGrid>
-        <Select label="범위" value={scope} onValueChange={setScope} items={SCOPES} />
-        <Select label="정렬" value={sort} onValueChange={setSort} items={SORTS} />
+        <Select label="Scope" value={scope} onValueChange={setScope} items={SCOPES} />
+        <Select label="Sort" value={sort} onValueChange={setSort} items={SORTS} />
       </ButtonGrid>
       <div
         ref={scroller}
         className={cx('rows', s.rows)}
-        onScroll={(e) => setTop(e.currentTarget.scrollTop)}
+        onScroll={(event) => setTop(event.currentTarget.scrollTop)}
         onPointerLeave={() => setHover(undefined)}
       >
         <div style={{ height: rows.length * ROW, position: 'relative' }}>
@@ -210,8 +219,9 @@ export function LabelList({ engine }: { engine: Annotix }) {
               className={s.row}
               style={{ top: (first + k) * ROW, height: ROW }}
               onPointerEnter={() => setHover(r.id)}
-              onClick={(e) => {
-                const ids = e.shiftKey || e.ctrlKey || e.metaKey ? [...selected, r.id] : [r.id];
+              onClick={(event) => {
+                const ids =
+                  event.shiftKey || event.ctrlKey || event.metaKey ? [...selected, r.id] : [r.id];
                 engine.setExclusiveState('selected', ids);
                 // Listing what's on screen: don't zoom away from it, just make sure it's visible.
                 if (scope === 'view') engine.reveal(r.id);
@@ -228,7 +238,7 @@ export function LabelList({ engine }: { engine: Annotix }) {
           ))}
         </div>
       </div>
-      {!rows.length && <Hint>{q ? '검색 결과 없음' : '레이블 없음'}</Hint>}
+      {!rows.length && <Hint>{q ? 'No matches' : 'No labels'}</Hint>}
     </Section>
   );
 }

@@ -45,8 +45,8 @@ export function Minimap({ engine, source, labels, hidden }: MinimapProps) {
   const thumbnail = useMemo(() => sourceThumbnail(source), [source]);
   return (
     <AnnotixMinimap
-      className={`minimap ${s}`}
-      label="미니맵"
+      className={`minimap ${s.minimap}`}
+      label="Minimap"
       engine={engine}
       thumbnail={thumbnail}
       labelColor={labels ? color : undefined}

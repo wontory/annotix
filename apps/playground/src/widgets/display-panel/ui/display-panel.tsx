@@ -29,9 +29,9 @@ export function DisplayPanel({
   onDisplay: (patch: Partial<DisplayOptions>) => void;
 }) {
   return (
-    <Section title="레이블 표시">
+    <Section title="Label display">
       <Slider
-        label="채우기"
+        label="Fill"
         min={0}
         max={0.8}
         step={0.01}
@@ -40,36 +40,36 @@ export function DisplayPanel({
         onValueChange={(fillAlpha) => onDisplay({ fillAlpha })}
       />
       <Switch checked={d.showMasks} onCheckedChange={(showMasks) => onDisplay({ showMasks })}>
-        마스크 표시
+        Show masks
       </Switch>
       <Switch checked={d.showTags} onCheckedChange={(showTags) => onDisplay({ showTags })}>
-        정보 태그 (PixiJS 데코레이터)
+        Info tags (PixiJS decorator)
       </Switch>
       {d.showTags && (
         <div className={s.sub}>
           <ToggleGroup
-            label="정보 태그 모양"
+            label="Info tag look"
             size="sm"
             value={d.tagLook}
             onValueChange={(tagLook) => onDisplay({ tagLook })}
             items={[
-              ['badge', '배지'],
-              ['outline', '외곽선 글자'],
+              ['badge', 'Badge'],
+              ['outline', 'Outlined text'],
             ]}
           />
           <Switch checked={d.declutter} onCheckedChange={(declutter) => onDisplay({ declutter })}>
-            겹치는 태그 숨기기
+            Hide overlapping tags
           </Switch>
         </div>
       )}
       <Switch checked={d.showCard} onCheckedChange={(showCard) => onDisplay({ showCard })}>
-        선택 카드 (HTML 데코레이터)
+        Selection card (HTML decorator)
       </Switch>
       <Switch
         checked={d.showImageLabel}
         onCheckedChange={(showImageLabel) => onDisplay({ showImageLabel })}
       >
-        이미지에 붙는 라벨 (HTML, 확대 시 커짐)
+        Label fixed to the image (HTML, scales with zoom)
       </Switch>
     </Section>
   );

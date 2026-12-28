@@ -39,26 +39,26 @@ export const SOURCES: Record<Source, SourceInfo> = {
   // Bruegel, The Tower of Babel (1563), Google Art Project scan via Wikimedia Commons (public domain).
   // Tiles are generated locally: pnpm --filter @annotix/playground prepare:image
   landscape: {
-    label: '바벨탑 (풍경화)',
-    detail: '6.6억 px · OpenSeadragon',
+    label: 'Tower of Babel',
+    detail: '660 MP painting · OpenSeadragon',
     size: { width: 30_000, height: 21_952 },
     counts: [1_000, 10_000, 100_000, 300_000],
   },
   slide: {
-    label: '병리 슬라이드',
-    detail: '70억 px · TCGA-LGG (NCI IDC, CC BY 3.0)',
+    label: 'Pathology slide',
+    detail: '7 GP · TCGA-LGG (NCI IDC, CC BY 3.0)',
     size: { width: SLIDE.width, height: SLIDE.height },
     counts: [1_000, 10_000, 100_000, 300_000],
   },
   gigapixel: {
-    label: '합성 기가픽셀',
-    detail: '400억 px · 오프라인 생성',
+    label: 'Synthetic gigapixel',
+    detail: '40 GP · generated offline',
     size: { width: 200_000, height: 200_000 },
     counts: [1_000, 10_000, 100_000, 300_000],
   },
   photo: {
-    label: '일반 이미지',
-    detail: '2,400만 px · PixiJS 뷰포트',
+    label: 'Plain image',
+    detail: '24 MP · PixiJS viewport',
     size: { width: 6000, height: 4000 },
     counts: [100, 1_000, 10_000, 50_000],
   },

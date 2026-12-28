@@ -468,14 +468,17 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
         <div className={s.actions}>
           <Button variant="ghost" onClick={() => setHelp(true)}>
             <Icon name="keyboard" />
-            단축키 <Kbd>?</Kbd>
+            Shortcuts <Kbd>?</Kbd>
           </Button>
-          <Tooltip placement="bottom" content={nextTheme === 'light' ? '라이트 테마' : '다크 테마'}>
+          <Tooltip
+            placement="bottom"
+            content={nextTheme === 'light' ? 'Light theme' : 'Dark theme'}
+          >
             {(trigger) => (
               <Button
                 {...trigger}
                 variant="ghost"
-                aria-label={nextTheme === 'light' ? '라이트 테마로' : '다크 테마로'}
+                aria-label={nextTheme === 'light' ? 'Light theme' : 'Dark theme'}
                 onClick={() => onTheme(nextTheme)}
               >
                 <Icon name={theme === 'dark' ? 'moon' : 'sun'} />
@@ -485,7 +488,7 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
         </div>
       </header>
 
-      <nav className={s.rail} aria-label="도구 모음">
+      <nav className={s.rail} aria-label="Toolbar">
         <ToolRail tool={tool} onTool={setTool} />
       </nav>
 
@@ -527,14 +530,14 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
       <aside className={s.side}>
         <Tabs
           className={s.tabs}
-          label="인스펙터"
+          label="Inspector"
           value={tab}
           onValueChange={setTab}
           items={[
-            { value: 'labels', label: '레이블', content: labelsTab },
-            { value: 'display', label: '표시', content: displayTab },
-            { value: 'image', label: '이미지', content: imageTab },
-            { value: 'data', label: '데이터', content: dataTab },
+            { value: 'labels', label: 'Labels', content: labelsTab },
+            { value: 'display', label: 'Display', content: displayTab },
+            { value: 'image', label: 'Image', content: imageTab },
+            { value: 'data', label: 'Data', content: dataTab },
           ]}
         />
       </aside>

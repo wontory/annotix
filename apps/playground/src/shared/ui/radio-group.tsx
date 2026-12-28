@@ -58,12 +58,12 @@ const radioGroupRecipe = sva({
       transitionDuration: 'interaction',
       transitionTimingFunction: 'interaction',
       '&[data-active]:not([data-disabled], [data-readonly])': { transform: 'scale(0.9)' },
-      // 점은 컨트롤 안쪽을 꽉 채운 원을 `scale`로 줄여 그립니다. 비율은 크기마다 점이 짝수 px
-      // (xs 6, sm 8, md 10, lg 10, xl 14)가 되도록 `점 / 컨트롤 안쪽`으로 정합니다.
-      // 이 크기에 맞는 크기 토큰은 없습니다. 가장 작은 `icon.xs`(12px)도 xs 컨트롤 안쪽(10px)보다
-      // 크고, sm·md 안쪽(14px)에서는 1px 테두리만 남깁니다. 너비를 소수 px로 정하면 레이아웃 반올림에
-      // 점이 한쪽으로 치우치지만, `scale`은 상자를 정가운데를 기준으로 줄이므로 점이 늘 가운데에 옵니다.
-      // 체크할 때의 `transform` 애니메이션과는 따로 곱해집니다.
+      // The dot is a circle filling the control, shrunk with `scale`. Each ratio is `dot / inside of
+      // the control`, picked so the dot is an even number of px (xs 6, sm 8, md 10, lg 10, xl 14).
+      // No size token fits: even `icon.xs` (12px) is larger than the inside of the xs control (10px)
+      // and leaves a 1px rim inside sm and md (14px). A fractional width would put the dot off
+      // center when layout rounds it, while `scale` shrinks around the exact center.
+      // It multiplies with the `transform` animated on check.
       '--radio-dot-scale': 'calc(6 / 10)',
       _after: {
         content: '""',

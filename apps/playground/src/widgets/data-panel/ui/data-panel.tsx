@@ -25,47 +25,49 @@ export function DataPanel({
     const t0 = performance.now();
     const { file, extras } = exportCoco(engine, masks, fileName);
     const blob = new Blob([JSON.stringify(file)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${fileName.replace(/\.[^.]+$/, '')}.coco.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const element = document.createElement('a');
+    element.href = URL.createObjectURL(blob);
+    element.download = `${fileName.replace(/\.[^.]+$/, '')}.coco.json`;
+    element.click();
+    setTimeout(() => URL.revokeObjectURL(element.href), 1000);
     setNote(
-      `${file.annotations.length.toLocaleString()}개 내보냄 (${(blob.size / 1024 / 1024).toFixed(1)}MB, ${Math.round(performance.now() - t0)}ms)` +
+      `Exported ${file.annotations.length.toLocaleString()} (${(blob.size / 1024 / 1024).toFixed(1)}MB, ${Math.round(performance.now() - t0)}ms)` +
         (extras
-          ? ` · 회전 박스·타원·폴리라인 ${extras.toLocaleString()}개는 attributes에도 원형 보관`
+          ? ` · ${extras.toLocaleString()} rotated boxes, ellipses and polylines also kept as is in attributes`
           : ''),
     );
   };
-  const load = async (f: File) => {
+  const load = async (upload: File) => {
     try {
-      const file: CocoFile = JSON.parse(await f.text());
-      const r = importCoco(engine, history, masks, file);
+      const file: CocoFile = JSON.parse(await upload.text());
+      const result = importCoco(engine, history, masks, file);
       setNote(
-        `${r.added.toLocaleString()}개 가져옴` +
-          (r.skipped ? ` · ${r.skipped}개 건너뜀 (압축 RLE 등)` : '') +
-          ' · Ctrl+Z로 취소',
+        `Imported ${result.added.toLocaleString()}` +
+          (result.skipped ? ` · ${result.skipped} skipped (compressed RLE etc.)` : '') +
+          ' · Ctrl+Z to undo',
       );
     } catch (e) {
-      setNote(`가져오기 실패: ${e instanceof Error ? e.message : String(e)}`);
+      setNote(`Import failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
   return (
-    <Section title="데이터 (COCO JSON)">
+    <Section title="Data (COCO JSON)">
       <ButtonGrid>
-        <Button onClick={save}>내보내기</Button>
-        <Button onClick={() => input.current?.click()}>가져오기 (추가)</Button>
+        <Button variant="solid" tone="primary" onClick={save}>
+          Export
+        </Button>
+        <Button onClick={() => input.current?.click()}>Import (add)</Button>
       </ButtonGrid>
       <input
         ref={input}
         type="file"
         accept=".json,application/json"
         hidden
-        aria-label="COCO 파일"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void load(f);
-          e.target.value = '';
+        aria-label="COCO file"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void load(file);
+          event.target.value = '';
         }}
       />
       {note && <Hint>{note}</Hint>}

@@ -48,17 +48,17 @@ export interface PerfPanelProps {
 export function PerfPanel({ engine, counts, count, onCount, loadMs }: PerfPanelProps) {
   return (
     <>
-      <Section title="부하 테스트">
-        <fieldset className={s.grid} aria-label="레이블 개수">
+      <Section title="Load test">
+        <fieldset className={s.grid} aria-label="Number of labels">
           {counts.map((n) => (
             <Toggle key={n} pressed={count === n} onPressedChange={() => onCount(n)}>
-              {n.toLocaleString()}개
+              {n.toLocaleString()}
             </Toggle>
           ))}
         </fieldset>
-        {loadMs !== undefined && <Hint>불러오기 {loadMs.toFixed(0)} ms</Hint>}
+        {loadMs !== undefined && <Hint>Loaded in {loadMs.toFixed(0)} ms</Hint>}
       </Section>
-      <Section title="성능">
+      <Section title="Performance">
         <Stats engine={engine} />
       </Section>
     </>
@@ -104,70 +104,70 @@ function Stats({ engine }: { engine: Annotix | undefined }) {
     <table className={cx('stats', s.table)}>
       <tbody>
         <tr>
-          <td>렌더 프레임/초</td>
+          <td>Rendered frames/s</td>
           <td>{fps}</td>
         </tr>
         <tr>
-          <td>프레임 처리</td>
+          <td>Frame time</td>
           <td>{stats.frameMs.toFixed(2)} ms</td>
         </tr>
         <tr>
-          <td>└ 도형 / 마스크 / 장식</td>
+          <td>└ Shapes / masks / overlays</td>
           <td>
             {stats.annotationsMs.toFixed(1)} / {stats.masksMs.toFixed(1)} /{' '}
             {stats.decoratorsMs.toFixed(1)}
           </td>
         </tr>
         <tr>
-          <td>└ GPU 제출</td>
+          <td>└ GPU submit</td>
           <td>{stats.renderMs.toFixed(2)} ms</td>
         </tr>
         <tr>
-          <td>배율</td>
+          <td>Scale</td>
           <td>{stats.scale < 0.01 ? stats.scale.toExponential(2) : stats.scale.toFixed(3)}</td>
         </tr>
         <tr>
-          <td>레이블</td>
+          <td>Labels</td>
           <td>{stats.annotations.toLocaleString()}</td>
         </tr>
         <tr>
-          <td>청크 (보이는/전체)</td>
+          <td>Chunks (visible / all)</td>
           <td>
             {stats.visibleChunks} / {stats.chunks}
           </td>
         </tr>
         <tr>
-          <td>LOD 레벨</td>
+          <td>LOD level</td>
           <td>{stats.level}</td>
         </tr>
         <tr>
-          <td>드로우 객체</td>
+          <td>Draw objects</td>
           <td>{stats.drawObjects}</td>
         </tr>
         <tr>
-          <td>재구성 대기</td>
+          <td>Pending rebuilds</td>
           <td>{stats.pendingChunks}</td>
         </tr>
         <tr>
-          <td>편집 중</td>
+          <td>Editing</td>
           <td>{stats.active}</td>
         </tr>
         <tr>
-          <td>마스크 타일</td>
+          <td>Mask tiles</td>
           <td>{stats.maskTiles}</td>
         </tr>
         <tr>
-          <td>마스크 메모리 (압축 해제/압축)</td>
+          <td>Mask memory (raw / compressed)</td>
           <td>
             {mb(stats.maskRawBytes)} / {mb(stats.maskCompressedBytes)}
           </td>
         </tr>
         <tr>
-          <td>커서 아래 마스크</td>
+          <td>Masks under cursor</td>
           <td>{under || '-'}</td>
         </tr>
         <tr>
-          <td>데코레이션</td>
+          <td>Decorations</td>
           <td>{stats.decorations}</td>
         </tr>
       </tbody>
