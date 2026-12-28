@@ -645,7 +645,7 @@ export class Annotix {
       id,
       data: mask,
       setStyle: (s) => this.maskLayer.setStyle(id, s),
-      remove: () => this.maskLayer.remove(id),
+      remove: () => this.removeMask(id),
     };
   }
 
@@ -1215,6 +1215,11 @@ export async function createAnnotix(options: AnnotixOptions): Promise<Annotix> {
   });
   app.ticker?.stop();
   const engine = new Annotix(app, options);
-  await engine.start();
+  try {
+    await engine.start();
+  } catch (error) {
+    engine.destroy();
+    throw error;
+  }
   return engine;
 }
