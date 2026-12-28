@@ -505,8 +505,13 @@ export class AnnotationLayer {
       }
     const cx = view.bounds.x + view.bounds.width / 2;
     const cy = view.bounds.y + view.bounds.height / 2;
-    const needsWork = (c: Chunk) =>
-      !c.built || c.dirty || (!serves(c.built, buildBucket) && !serves(c.ready, buildBucket));
+    // An edit's rebuild clears `dirty` when it starts, so one paused by the budget has to be
+    // picked up again by itself.
+    const needsWork = (chunk: Chunk) =>
+      !chunk.built ||
+      chunk.dirty ||
+      (!!chunk.building && !chunk.building.deferSwap) ||
+      (!serves(chunk.built, buildBucket) && !serves(chunk.ready, buildBucket));
     const work = visible.filter(needsWork);
     work.sort((chunk, b) => {
       // Never-built first, then dirty, then closest to the view center.
