@@ -1,4 +1,4 @@
-import { emptyRect, imageToScreen, intersects } from '@annotix/core';
+import { emptyRect, imageToScreen, intersects, transformsEqual } from '@annotix/core';
 import type { Annotation, Point, Rect, Size, ViewTransform } from '@annotix/core';
 import { Container } from 'pixi.js';
 
@@ -507,7 +507,7 @@ export class DecoratorLayer {
   readonly imageContainer = new Container({ label: 'annotix:decorations-image' });
   readonly htmlRoot: HTMLDivElement;
   private decorators = new Map<string, Decorator>();
-  private lastTransform: ViewTransform | null = null;
+  private lastView: { transform: ViewTransform; size: Size } | null = null;
 
   constructor(private layer: AnnotationLayer) {
     this.htmlRoot = document.createElement('div');
@@ -557,14 +557,14 @@ export class DecoratorLayer {
 
   frame(transform: ViewTransform, visible: Rect, size: Size): boolean {
     if (this.decorators.size === 0) return false;
-    const last = this.lastTransform;
+    // A resize shows new image area under the same transform, so it counts as a change too.
+    const last = this.lastView;
     const viewChanged =
       !last ||
-      last.x !== transform.x ||
-      last.y !== transform.y ||
-      last.scale !== transform.scale ||
-      last.rotation !== transform.rotation;
-    this.lastTransform = { ...transform };
+      !transformsEqual(last.transform, transform) ||
+      last.size.width !== size.width ||
+      last.size.height !== size.height;
+    this.lastView = { transform: { ...transform }, size: { ...size } };
     const now = performance.now();
     let more = false;
     for (const decorator of this.decorators.values())
