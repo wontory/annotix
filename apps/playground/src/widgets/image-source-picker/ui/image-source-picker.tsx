@@ -1,25 +1,15 @@
-import { isSource, SOURCE_IDS, SOURCES } from '@/entities/image';
+import { SOURCE_IDS, SOURCES } from '@/entities/image';
 import type { Source } from '@/entities/image';
-import { NativeSelect } from '@/shared/ui';
+import { Select } from '@/shared/ui';
+
+const ITEMS = SOURCE_IDS.map((source) => [source, SOURCES[source].label] as const);
 
 export function ImageSourcePicker({
   source,
   onSource,
 }: {
   source: Source;
-  onSource: (s: Source) => void;
+  onSource: (source: Source) => void;
 }) {
-  return (
-    <NativeSelect
-      aria-label="이미지"
-      value={source}
-      onChange={(e) => isSource(e.target.value) && onSource(e.target.value)}
-    >
-      {SOURCE_IDS.map((s) => (
-        <option key={s} value={s}>
-          {SOURCES[s].label}
-        </option>
-      ))}
-    </NativeSelect>
-  );
+  return <Select label="이미지" value={source} onValueChange={onSource} items={ITEMS} />;
 }

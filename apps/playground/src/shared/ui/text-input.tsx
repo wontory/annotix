@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, SelectHTMLAttributes } from 'react';
+import type { InputHTMLAttributes } from 'react';
 
 import { css, cx, sva } from '#styled-system/css/index.js';
 
@@ -109,22 +109,6 @@ export function TextInput({ size = 'sm', className, ...props }: TextInputProps) 
   return <input {...props} className={cx(textInputRecipe({ size }).root, className)} />;
 }
 
-const chevron = css({
-  appearance: 'none',
-  paddingInlineEnd: 'padding.surface',
-  backgroundImage:
-    'linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%)',
-  backgroundPosition: 'calc(100% - 10px) 50%, calc(100% - 6px) 50%',
-  backgroundSize: '4px 4px, 4px 4px',
-  backgroundRepeat: 'no-repeat',
-  cursor: 'pointer',
-});
-
-export interface NativeSelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'size'> {
-  size?: ControlSize;
-}
-
-/** A native `<select>` in the text-field look: keeps the platform picker and form semantics. */
-export function NativeSelect({ size = 'sm', className, ...props }: NativeSelectProps) {
-  return <select {...props} className={cx(textInputRecipe({ size }).root, chevron, className)} />;
-}
+/** Class of a control with the text-field look (select triggers), merged with its own styles. */
+export const fieldClass = (size: ControlSize, own?: Parameters<typeof css>[0]) =>
+  css(textInputRecipe.raw({ size }).root, own);

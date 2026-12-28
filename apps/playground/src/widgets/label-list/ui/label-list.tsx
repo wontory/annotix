@@ -7,7 +7,7 @@ import { css, cx } from '#styled-system/css/index.js';
 
 import { classColor, CLASSES, isPrediction, className as nameOf } from '@/entities/annotation';
 import { hex, orderByKeys } from '@/shared/lib';
-import { Badge, ButtonGrid, Hint, NativeSelect, Section, TextInput } from '@/shared/ui';
+import { Badge, ButtonGrid, Hint, Section, Select, TextInput } from '@/shared/ui';
 
 const ROW = 26;
 // Height until the first measurement; afterwards the list fills what the panel leaves it.
@@ -61,7 +61,6 @@ const s = {
 };
 
 type Sort = 'position' | 'size' | 'class';
-const SORTS: Sort[] = ['position', 'size', 'class'];
 interface Row {
   id: string;
   classId?: string;
@@ -69,6 +68,16 @@ interface Row {
   w: number;
   h: number;
 }
+
+const SCOPES = [
+  ['view', '화면 안'],
+  ['all', '전체'],
+] as const;
+const SORTS = [
+  ['position', '위치순'],
+  ['size', '크기순 (외곽 박스)'],
+  ['class', '클래스순'],
+] as const;
 
 /**
  * A list of labels (on screen, or all of them) with search and sort. Virtualized: only the
@@ -183,23 +192,8 @@ export function LabelList({ engine }: { engine: Annotix }) {
         aria-label="레이블 검색"
       />
       <ButtonGrid>
-        <NativeSelect
-          value={scope}
-          onChange={(e) => setScope(e.target.value === 'all' ? 'all' : 'view')}
-          aria-label="범위"
-        >
-          <option value="view">화면 안</option>
-          <option value="all">전체</option>
-        </NativeSelect>
-        <NativeSelect
-          value={sort}
-          onChange={(e) => setSort(SORTS.find((s) => s === e.target.value) ?? 'position')}
-          aria-label="정렬"
-        >
-          <option value="position">위치순</option>
-          <option value="size">크기순 (외곽 박스)</option>
-          <option value="class">클래스순</option>
-        </NativeSelect>
+        <Select label="범위" value={scope} onValueChange={setScope} items={SCOPES} />
+        <Select label="정렬" value={sort} onValueChange={setSort} items={SORTS} />
       </ButtonGrid>
       <div
         ref={scroller}

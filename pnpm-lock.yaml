@@ -251,6 +251,9 @@ importers:
       '@zag-js/react':
         specifier: 1.49.5
         version: 1.49.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@zag-js/select':
+        specifier: 1.49.5
+        version: 1.49.5
       '@zag-js/slider':
         specifier: 1.49.5
         version: 1.49.5
@@ -1716,6 +1719,9 @@ packages:
   '@zag-js/aria-hidden@1.49.5':
     resolution: {integrity: sha512-7n3zhc107ijKMoYUCPS7XG8ruV3PcgPlb9tk8EoUSbHSeCNwBJS4wxmOjAGZPUPnfZ4zJXA76BGGroAR8rsvcw==}
 
+  '@zag-js/collection@1.49.5':
+    resolution: {integrity: sha512-+0t7OYpJASAG8M8E296KTvTvVdBXyYcq4CnbyZ8QlFnVmhE7BVKUnfe+eKBzcbrF5ab0wjEnlmooTN5uHHj4Jw==}
+
   '@zag-js/core@1.49.5':
     resolution: {integrity: sha512-cv/NSytapwPB8Kw2fN4pBILXBjDUcQzHVIoiuvRYtaMqdYRWwLAjZssWCfFY94J1ZmvYy8ZdjyhJq5AmHGf66w==}
 
@@ -1751,6 +1757,9 @@ packages:
 
   '@zag-js/remove-scroll@1.49.5':
     resolution: {integrity: sha512-xSStRNPwaZR8OLwjhNHl9BVKvxBiRrcmOlaK5CI9A/GAxU5dgrHVmkabl4p8gBIWMqLQjMGBBRdDYdL+j9nDQQ==}
+
+  '@zag-js/select@1.49.5':
+    resolution: {integrity: sha512-j3yKiNgzFBk418N8tepmrxeYBp6bc9A29MzDddtkBHVrAmUyPAojM3jfnBNchECkXb4nCcEMNC5d2VKWgbbRfw==}
 
   '@zag-js/slider@1.49.5':
     resolution: {integrity: sha512-E/AtdOcE7G3rGPqI7FVCaoQLXSSvi9bhcyIcoIT64KV9Xjo5mFhyy2BOT01UJ19NN1QOnyUSXed5f5yQ+VCmig==}
@@ -3777,6 +3786,10 @@ snapshots:
     dependencies:
       '@zag-js/dom-query': 1.49.5
 
+  '@zag-js/collection@1.49.5':
+    dependencies:
+      '@zag-js/utils': 1.49.5
+
   '@zag-js/core@1.49.5':
     dependencies:
       '@zag-js/dom-query': 1.49.5
@@ -3844,6 +3857,18 @@ snapshots:
   '@zag-js/remove-scroll@1.49.5':
     dependencies:
       '@zag-js/dom-query': 1.49.5
+
+  '@zag-js/select@1.49.5':
+    dependencies:
+      '@zag-js/anatomy': 1.49.5
+      '@zag-js/collection': 1.49.5
+      '@zag-js/core': 1.49.5
+      '@zag-js/dismissable': 1.49.5
+      '@zag-js/dom-query': 1.49.5
+      '@zag-js/focus-visible': 1.49.5
+      '@zag-js/popper': 1.49.5
+      '@zag-js/types': 1.49.5
+      '@zag-js/utils': 1.49.5
 
   '@zag-js/slider@1.49.5':
     dependencies:

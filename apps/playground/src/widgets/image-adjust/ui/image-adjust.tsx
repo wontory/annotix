@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { css } from '#styled-system/css/index.js';
 
-import { Button, NativeSelect, Section, Slider, Switch, Toggle } from '@/shared/ui';
+import { Button, Section, Select, Slider, Switch, Toggle } from '@/shared/ui';
 
 const DEFAULT_FILTER: Required<Omit<ImageFilter, 'channels'>> & {
   channels: { r: boolean; g: boolean; b: boolean };
@@ -16,6 +16,8 @@ const DEFAULT_FILTER: Required<Omit<ImageFilter, 'channels'>> & {
   invert: false,
   channels: { r: true, g: true, b: true },
 };
+
+const GRIDS = [100, 250, 500, 1000, 5000].map((v) => [String(v), `${v}px`] as const);
 
 const s = {
   chips: css({
@@ -109,19 +111,13 @@ export function ImageAdjust({ engine, gamma }: { engine: Annotix | undefined; ga
             격자선
           </Switch>
           {guides.grid > 0 && (
-            <NativeSelect
-              size="sm"
+            <Select
               className={s.grid}
-              aria-label="격자 간격"
-              value={guides.grid}
-              onChange={(e) => setGuides({ ...guides, grid: Number(e.target.value) })}
-            >
-              {[100, 250, 500, 1000, 5000].map((v) => (
-                <option key={v} value={v}>
-                  {v}px
-                </option>
-              ))}
-            </NativeSelect>
+              label="격자 간격"
+              value={String(guides.grid)}
+              onValueChange={(v) => setGuides({ ...guides, grid: Number(v) })}
+              items={GRIDS}
+            />
           )}
         </div>
       </Section>

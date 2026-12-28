@@ -3,7 +3,7 @@ import * as tabs from '@zag-js/tabs';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 
-import { cx, sva } from '#styled-system/css/index.js';
+import { css, cx, sva } from '#styled-system/css/index.js';
 
 const tabsRecipe = sva({
   slots: ['root', 'list', 'trigger', 'content', 'indicator'],
@@ -11,39 +11,45 @@ const tabsRecipe = sva({
     root: {
       display: 'flex',
       flexDirection: 'column',
-      minHeight: '0',
+      width: 'fill',
       color: 'fg.neutral.default',
+      '&[data-orientation="vertical"]': { flexDirection: 'row', gap: 'gap.distinct' },
     },
     list: {
       position: 'relative',
       display: 'flex',
       alignItems: 'center',
-      gap: 'gap.distinct',
-      flexShrink: 0,
-      paddingInline: 'padding.surface',
       borderBlockEndWidth: 'divider',
       borderBlockEndStyle: 'solid',
       borderColor: 'border.neutral.muted',
+      '&[data-orientation="vertical"]': {
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        gap: 'padding.none',
+        borderBlockEndWidth: 'none',
+        borderInlineEndWidth: 'divider',
+        borderInlineEndStyle: 'solid',
+      },
     },
     trigger: {
       display: 'inline-flex',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 'gap.inline',
-      minHeight: 'control.lg',
+      minHeight: 'target.minimum',
       minWidth: 'target.minimum',
       paddingInline: 'padding.none',
-      border: 'none',
-      bg: 'bg.transparent.default',
       rounded: 'control',
       color: 'fg.neutral.subtle',
-      textStyle: 'label.m',
-      cursor: 'pointer',
       outlineColor: 'border.focus.default',
       transitionProperty: 'colors',
       transitionDuration: 'interaction',
       transitionTimingFunction: 'interaction',
-      '&:not(:disabled, [data-disabled], [data-selected]):hover': { color: 'fg.neutral.default' },
+      '&[data-orientation="vertical"]': {
+        justifyContent: 'flex-start',
+        paddingInlineEnd: 'padding.surface',
+      },
+      '&:not(:disabled, [data-disabled], [data-selected]):hover': { color: 'fg.neutral.muted' },
       _selected: { color: 'fg.primary.default' },
       _focusVisible: {
         outlineStyle: 'solid',
@@ -51,22 +57,20 @@ const tabsRecipe = sva({
         outlineOffset: 'padding.compact',
         outlineColor: 'border.focus.default',
       },
+      _disabled: {
+        color: 'fg.neutral.disabled',
+        cursor: 'not-allowed',
+        _highContrast: { color: 'system.grayText' },
+      },
     },
     content: {
-      flex: '1',
-      minHeight: '0',
-      overflowY: 'auto',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 'gap.distinct',
-      padding: 'padding.surface',
+      color: 'fg.neutral.default',
       _focusVisible: {
         outlineStyle: 'solid',
         outlineWidth: 'focus',
-        outlineOffset: '[-2px]',
+        outlineOffset: 'padding.compact',
         outlineColor: 'border.focus.default',
       },
-      '&[hidden]': { display: 'none' },
     },
     indicator: {
       position: 'absolute',
@@ -76,15 +80,86 @@ const tabsRecipe = sva({
       insetBlockStart: 'var(--top)',
       borderStyle: 'solid',
       borderWidth: 'none',
-      borderBlockEndWidth: 'emphasis',
       borderColor: 'bg.primary.default',
       pointerEvents: 'none',
       '--transition-duration': '{durations.reveal}',
       '--transition-timing-function': '{easings.interaction}',
+      '&[data-orientation="horizontal"]': { borderBlockEndWidth: 'emphasis' },
+      '&[data-orientation="vertical"]': { borderInlineEndWidth: 'emphasis' },
       _highContrast: { borderColor: 'system.highlight' },
     },
   },
+  variants: {
+    size: {
+      xs: {
+        list: { gap: 'gap.related' },
+        trigger: {
+          '& > svg': { width: 'icon.xs', height: 'icon.xs' },
+          minHeight: 'control.xs',
+          textStyle: 'body.s',
+        },
+        content: { paddingBlock: 'padding.compact', textStyle: 'detail' },
+      },
+      sm: {
+        list: { gap: 'gap.distinct' },
+        trigger: {
+          '& > svg': { width: 'icon.sm', height: 'icon.sm' },
+          minHeight: 'control.sm',
+          paddingBlock: 'padding.compact',
+          textStyle: 'detail',
+        },
+        content: { paddingBlock: 'padding.control', textStyle: 'detail' },
+      },
+      md: {
+        list: { gap: 'rhythm.normal' },
+        trigger: {
+          '& > svg': { width: 'icon.sm', height: 'icon.sm' },
+          minHeight: 'control.md',
+          paddingBlock: 'padding.control',
+          textStyle: 'body.m',
+        },
+        content: { paddingBlock: 'padding.surface', textStyle: 'body.m' },
+      },
+      lg: {
+        list: { gap: 'rhythm.normal' },
+        trigger: {
+          '& > svg': { width: 'icon.md', height: 'icon.md' },
+          minHeight: 'control.lg',
+          paddingBlock: 'padding.control',
+          textStyle: 'title.s',
+        },
+        content: { paddingBlock: 'padding.surface', textStyle: 'body.m' },
+      },
+      xl: {
+        list: { gap: 'gap.section' },
+        trigger: {
+          '& > svg': { width: 'icon.lg', height: 'icon.lg' },
+          minHeight: 'control.xl',
+          paddingBlock: 'padding.overlay',
+          textStyle: 'title.m',
+        },
+        content: { paddingBlock: 'rhythm.normal', textStyle: 'title.s' },
+      },
+    },
+  },
+  defaultVariants: { size: 'md' },
 });
+
+// Layout only: the tabs fill the side panel and each panel scrolls on its own.
+const layout = {
+  root: css({ minHeight: '0' }),
+  list: css({ flexShrink: 0, paddingInline: 'padding.surface' }),
+  content: css({
+    flex: '1',
+    minHeight: '0',
+    overflowY: 'auto',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 'gap.distinct',
+    paddingInline: 'padding.surface',
+    '&[hidden]': { display: 'none' },
+  }),
+};
 
 export interface TabItem {
   value: string;
@@ -113,8 +188,8 @@ export function Tabs({ label, items, value, onValueChange, className }: TabsProp
   const api = tabs.connect(service, normalizeProps);
   const s = tabsRecipe();
   return (
-    <div {...api.getRootProps()} className={cx(s.root, className)}>
-      <div {...api.getListProps()} aria-label={label} className={s.list}>
+    <div {...api.getRootProps()} className={cx(s.root, layout.root, className)}>
+      <div {...api.getListProps()} aria-label={label} className={cx(s.list, layout.list)}>
         {items.map((t) => (
           <button key={t.value} {...api.getTriggerProps({ value: t.value })} className={s.trigger}>
             {t.label}
@@ -123,7 +198,11 @@ export function Tabs({ label, items, value, onValueChange, className }: TabsProp
         <span {...api.getIndicatorProps()} className={s.indicator} />
       </div>
       {items.map((t) => (
-        <div key={t.value} {...api.getContentProps({ value: t.value })} className={s.content}>
+        <div
+          key={t.value}
+          {...api.getContentProps({ value: t.value })}
+          className={cx(s.content, layout.content)}
+        >
           {t.content}
         </div>
       ))}
