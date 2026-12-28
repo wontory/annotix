@@ -49,9 +49,12 @@
     "@annotix/pixi": "workspace:*"
   },
   "devDependencies": {
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "pixi.js": "^8.24.0",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "peerDependencies": {
     "pixi.js": "^8.24.0",
