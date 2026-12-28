@@ -3,8 +3,7 @@ import { useState } from 'react';
 import { isSource } from '@/entities/image';
 import type { Source } from '@/entities/image';
 import { WorkspacePage } from '@/pages/workspace';
-import { ThemeProvider } from '@/shared/ui';
-import type { Theme } from '@/shared/ui';
+import { ThemeProvider, useTheme } from '@/shared/ui';
 
 const initialSource = (): Source => {
   const q = new URLSearchParams(location.search).get('src');
@@ -13,8 +12,7 @@ const initialSource = (): Source => {
 
 export function App() {
   const [source, setSource] = useState(initialSource);
-  // Labelling happens over images: dark by default, like most image tools.
-  const [theme, setTheme] = useState<Theme>('dark');
+  const [theme, setTheme] = useTheme();
   return (
     <ThemeProvider theme={theme}>
       {/* A new source is a new workspace: fresh engine, viewer and history. */}

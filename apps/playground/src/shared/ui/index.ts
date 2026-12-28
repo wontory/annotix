@@ -15,7 +15,7 @@ export { Switch } from './switch';
 export { Tabs } from './tabs';
 export type { TabItem } from './tabs';
 export { NativeSelect, TextInput } from './text-input';
-export { ThemeProvider } from './theme';
+export { ThemeProvider, useTheme } from './theme';
 export type { Theme } from './theme';
 export { Toggle } from './toggle';
 export { ToggleGroup } from './toggle-group';
