@@ -7,6 +7,7 @@ export { Dialog } from './dialog';
 export { Icon } from './icons';
 export type { IconName } from './icons';
 export { Kbd } from './kbd';
+export { Logo } from './logo';
 export { RadioGroup, RadioItem } from './radio-group';
 export { ButtonGrid, Hint, Section } from './section';
 export { Select } from './select';

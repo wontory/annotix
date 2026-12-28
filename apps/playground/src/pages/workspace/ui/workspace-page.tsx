@@ -44,7 +44,7 @@ import {
 } from '@/features/convert-shape';
 import { flashClass } from '@/features/flash-class';
 import { History, useFontsReady } from '@/shared/lib';
-import { Button, Icon, Kbd, Separator, Tabs, Tooltip } from '@/shared/ui';
+import { Button, Icon, Kbd, Logo, Separator, Tabs, Tooltip } from '@/shared/ui';
 import type { Theme } from '@/shared/ui';
 import { ClassPanel } from '@/widgets/class-panel';
 import { DataPanel } from '@/widgets/data-panel';
@@ -454,6 +454,7 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
     <div className={s.app}>
       <header className={s.header}>
         <h1 className={s.title}>
+          <Logo />
           Annotix <span className={s.subtitle}>Playground</span>
         </h1>
         <Separator orientation="vertical" />

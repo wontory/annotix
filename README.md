@@ -1,3 +1,5 @@
+<img src="apps/playground/public/logo.svg" width="64" height="64" alt="" />
+
 # annotix
 
 A rendering engine that **draws** deep-learning annotations fast on top of large, high-resolution images. It renders with PixiJS v8 and shows gigapixel images through OpenSeadragon.
