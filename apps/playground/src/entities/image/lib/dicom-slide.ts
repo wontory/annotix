@@ -6,45 +6,33 @@ const frameUrl = (instance: string, frame: number) =>
 /** The slide's thumbnail as a JPEG (one frame). */
 export const slideThumbnailUrl = () => frameUrl(SLIDE.thumbnail, 1);
 
-/** Below this zoom the whole slide is one thumbnail tile. */
-const THUMB_DOWNSAMPLE = 128;
+/** The thumbnail frame is this wide and holds the whole slide. */
+const THUMB_WIDTH = 1024;
 
 /**
- * An OpenSeadragon tile source over the DICOM pyramid. OSD wants a level per power of two;
- * DICOM has only some of them, so each OSD level reads the next finer DICOM level and shows
- * its 240 px frames smaller (and the thumbnail when zoomed far out).
+ * An OpenSeadragon tile source over the DICOM pyramid, one OSD level per DICOM level (level 0 is
+ * the thumbnail). OSD crops each tile image to the tile size in pixels, so the tile size must
+ * equal the frame size: frames cannot stand in for power-of-two levels that DICOM lacks. The
+ * same crop drops the padding of the right and bottom frames.
  */
 export function slideTileSource() {
-  const maxLevel = Math.ceil(Math.log2(Math.max(SLIDE.width, SLIDE.height)));
-  const downsample = (level: number) => 2 ** (maxLevel - level);
-  const pick = (level: number) => {
-    const ds = downsample(level);
-    let best: (typeof SLIDE.levels)[number] = SLIDE.levels[0];
-    for (const l of SLIDE.levels) if (l[0] <= ds) best = l;
-    return best;
-  };
-  const tileWidth = (level: number) => {
-    const ds = downsample(level);
-    if (ds >= THUMB_DOWNSAMPLE) return Math.ceil(SLIDE.width / ds);
-    return (SLIDE.frame * pick(level)[0]) / ds;
-  };
-  const tileHeight = (level: number) => {
-    const ds = downsample(level);
-    if (ds >= THUMB_DOWNSAMPLE) return Math.ceil(SLIDE.height / ds);
-    return (SLIDE.frame * pick(level)[0]) / ds;
-  };
+  const levels = SLIDE.levels.toReversed(); // coarsest first
+  const dicomLevel = (level: number) => levels[level - 1] ?? SLIDE.levels[0];
+  const tileSize = (level: number) => (level === 0 ? THUMB_WIDTH : SLIDE.frame);
   return {
     width: SLIDE.width,
     height: SLIDE.height,
     tileSize: SLIDE.frame,
     tileOverlap: 0,
     minLevel: 0,
-    maxLevel,
-    getTileWidth: tileWidth,
-    getTileHeight: tileHeight,
+    maxLevel: levels.length,
+    getLevelScale: (level: number) =>
+      level === 0 ? THUMB_WIDTH / SLIDE.width : 1 / dicomLevel(level)[0],
+    getTileWidth: tileSize,
+    getTileHeight: tileSize,
     getTileUrl(level: number, x: number, y: number) {
-      if (downsample(level) >= THUMB_DOWNSAMPLE) return slideThumbnailUrl();
-      const [d, uid] = pick(level);
+      if (level === 0) return slideThumbnailUrl();
+      const [d, uid] = dicomLevel(level);
       // TILED_FULL: frames row by row, 1-based.
       const cols = Math.ceil(Math.floor(SLIDE.width / d) / SLIDE.frame);
       return frameUrl(uid, y * cols + x + 1);
