@@ -4,6 +4,9 @@ dist
 *.log
 .DS_Store
 
+# local benchmark output
+benchmarks/results
+
 # generated playground image
 apps/playground/.cache
 apps/playground/public/landscape

@@ -1,7 +1,9 @@
 packages:
   - packages/*
   - apps/*
+  - benchmarks
 
 allowBuilds:
+  esbuild: true
   lefthook: true
   '@parcel/watcher': false

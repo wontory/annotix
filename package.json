@@ -8,6 +8,7 @@
     "build": "turbo run build --filter=\"./packages/*\"",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "bench": "pnpm --filter @annotix/benchmarks bench",
     "lint": "oxlint && pnpm --filter @annotix/playground lint:fsd",
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",

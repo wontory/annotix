@@ -94,6 +94,7 @@ pnpm --filter @annotix/playground prepare:image   # downloads from Wikimedia and
   - [styles](docs/guide.md#style-presets-ground-truth-vs-predictions-onion-skin), [masks](docs/guide.md#masks-as-objects), [custom shapes](docs/guide.md#extending), [decorators](docs/guide.md#decorators-attach-anything-to-annotations), [edit handles](docs/guide.md#edit-handles-annotixedit), [events](docs/guide.md#events)
   - [view and stacking order](docs/guide.md#view-image-adjustments-guides-stacking-order), [minimap](docs/guide.md#minimap), [screenshots](docs/guide.md#screenshots), [shape math](docs/guide.md#shape-math-annotixcore), [React](docs/guide.md#react)
 - [Architecture](docs/architecture.md): layers, what happens in a frame, and how it stays fast
+- [Benchmarks](docs/benchmarks/README.md)
 - [Playground](apps/playground/README.md): images, features and code structure of the example app
 
 ## Development
@@ -105,6 +106,7 @@ pnpm typecheck     # tsc
 pnpm lint          # oxlint + Steiger
 pnpm fmt           # oxfmt
 pnpm build         # tsdown
+pnpm bench         # benchmarks (supports --quick: pnpm --filter @annotix/benchmarks bench:quick)
 pnpm dev           # playground
 ```
 
