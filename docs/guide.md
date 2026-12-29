@@ -15,8 +15,8 @@ The full API by topic, beyond the [quick start](../README.md#quick-start). For h
 - [Minimap](#minimap)
 - [Screenshots](#screenshots)
 - [Shape math (`@annotix/core`)](#shape-math-annotixcore)
-- [React](#react)
 - [Other extension points](#other-extension-points)
+- [React](#react)
 - [Errors](#errors)
 - [Limitations](#limitations)
 
@@ -28,7 +28,7 @@ import { createAnnotix, createImageViewport } from '@annotix/pixi';
 const engine = await createAnnotix({
   viewport: await createImageViewport({ element, source: '/photo.jpg' }), // or createOsdViewport
   style: (annotation, state) => ({
-    stroke: colors[annotation.classId],
+    stroke: colorOf(annotation.classId),
     strokeWidth: state.selected ? 3 : 1.5,
   }),
   shapes: { arrow: arrowRenderer }, // your own shape types
@@ -95,11 +95,11 @@ engine.add({ id: 'm1', classId: 'tumor', shape: { type: 'mask', maskId: 'm1' } }
 mask.paintStroke(x0, y0, x1, y1, radius); // the annotation's bounds and hit area follow
 ```
 
-- A selected or hovered mask annotation is drawn stronger, with its bounds outlined
-- Removing or hiding the annotation hides the mask pixels too; adding it back (undo) restores them. The pixel data is untouched
-- One mask per class (semantic) and one per object (instance) can be mixed. Masks without an annotation are always shown
-- `mask.getBounds()` gives the extent of the painted pixels (cached per tile)
-- `shape.offset: [dx, dy]` draws and hit-tests the mask shifted without touching the data. `@annotix/edit` drags masks this way (free previews); apply it to the pixels on drop with `mask.translate(dx, dy)`. `translate` works tile by tile, so uniform areas stay uniform, and it can be undone with `record()`
+- A selected or hovered mask annotation is drawn stronger, with its bounds outlined.
+- Removing or hiding the annotation hides the mask pixels too; adding it back (undo) restores them. The pixel data is untouched.
+- One mask per class (semantic) and one per object (instance) can be mixed. Masks without an annotation are always shown.
+- `mask.getBounds()` gives the extent of the painted pixels (cached per tile).
+- `shape.offset: [dx, dy]` draws and hit-tests the mask shifted without touching the data. `@annotix/edit` drags masks this way (free previews); apply it to the pixels on drop with `mask.translate(dx, dy)`. `translate` works tile by tile, so uniform areas stay uniform, and it can be undone with `record()`.
 
 ## Mask memory
 
@@ -110,10 +110,10 @@ mask.paintStroke(x0, y0, x1, y1, radius); // the annotation's bounds and hit are
 | Idle | RLE-compressed (usually tens of bytes to a few KB) |
 | Recently read or being painted | 256 KB raw; above `maxRawBytes` in total (64 MB by default) the oldest are compressed |
 
-- Values are 0–255, so model probability maps (soft masks) fit as they are
-- Large polygon fills set fully covered tiles to a single value without touching their pixels
-- Undo records (`MaskPatch`) are stored compressed too: painting a large area costs tens of KB
-- `mask.getValue(x, y)`, `mask.memory()`, `mask.encodeTile()` / `setEncodedTile()` (for saving and loading), `engine.hitTestMasks(point)`
+- Values are 0–255, so model probability maps (soft masks) fit as they are.
+- Large polygon fills set fully covered tiles to a single value without touching their pixels.
+- Undo records (`MaskPatch`) are stored compressed too: painting a large area costs tens of KB.
+- `mask.getValue(x, y)`, `mask.memory()`, `mask.encodeTile()` / `setEncodedTile()` (for saving and loading), `engine.hitTestMasks(point)`.
 
 ## Extending
 
@@ -190,18 +190,18 @@ engine.addDecorator('card', {
   kind: 'html',
   anchor: 'top-right',
   withState: 'selected', // only selected ones (looked up in the state table, cheaper than a filter)
-  keepInView: 8, // pushed inwards instead of being cut off at the screen edge
+  keepInView: 8, // pushed inward instead of being cut off at the screen edge
   create: (annotation) => renderCard(annotation),
 });
 ```
 
 The performance safeguards are built in and cannot be turned off from a decorator:
 
-- Views exist only for visible annotations that pass `minScreenSize` and `filter`
-- A cap on live views (`maxCount`, default 500 for PixiJS / 100 for HTML) and on creations per frame (`createBudget`)
-- With `update`, views that leave the screen are reused for other annotations instead of being dropped
-- While panning and zooming views are only moved; who gets one is re-decided at most every 100 ms
-- At zooms where nothing can be big enough, the spatial query is skipped entirely
+- Views exist only for visible annotations that pass `minScreenSize` and `filter`.
+- A cap on live views (`maxCount`, default 500 for PixiJS / 100 for HTML) and on creations per frame (`createBudget`).
+- With `update`, views that leave the screen are reused for other annotations instead of being dropped.
+- While panning and zooming views are only moved; who gets one is re-decided at most every 100 ms.
+- At zooms where nothing can be big enough, the spatial query is skipped entirely.
 
 With `space: 'image'`, PixiJS and HTML views stick to the image and scale and rotate with it (text is never mirrored on flips).
 
@@ -228,7 +228,7 @@ engine.addDecorator(
 import { createEditor, keepInside } from '@annotix/edit';
 
 const editor = createEditor(engine, {
-  onChange: ({ phase, before, after }) => phase === 'end' && history.push({ before, after }),
+  onChange: ({ phase, before, after }) => phase === 'end' && undoStack.push({ before, after }),
   snap: ([x, y]) => [Math.round(x), Math.round(y)], // optional: snap to the pixel grid
   constrain: keepInside({ x: 0, y: 0, ...engine.viewport.imageSize }), // optional: stay inside the image
   editable: (annotation, state) => !state.locked, // optional: no handles, drags or nudges on locked annotations
@@ -238,24 +238,24 @@ editor.startMove(event); // select and drag in one click
 editor.nudge(dx, dy); // move with the keyboard
 ```
 
-- Boxes and ellipses: resize from 8 handles (Shift keeps the ratio, Alt from the center), rotation handle (Shift snaps to 15°), exact when rotated
-- Polygons and polylines: move vertices, drag an edge midpoint to add one, Alt+click or double-click to delete, resize the whole shape
-- Keypoints: move points, resize the whole set
-- Drag the body to move (Shift locks the axis), Esc cancels a drag (`editor.cancel()`)
-- `keepInside(rect)`: moves slide along the border and handles stop at it. Shapes already outside can only move inwards
-- Handle look via `look`/`drawHandle`, constraints via `constrain(next, previous, { action, handle })`, snapping via `snap`, per-shape rules via `rules` (custom shapes register an `EditRule`)
-- Runs on engine event priorities: grabbing a handle is handled before your tool and stops propagation
+- Boxes and ellipses: resize from 8 handles (Shift keeps the ratio, Alt from the center), rotation handle (Shift snaps to 15°), exact when rotated.
+- Polygons and polylines: move vertices, drag an edge midpoint to add one, Alt+click or double-click to delete, resize the whole shape.
+- Keypoints: move points, resize the whole set.
+- Drag the body to move (Shift locks the axis). `editor.cancel()` cancels a drag, for example when Esc is pressed.
+- `keepInside(rect)`: moves slide along the border and handles stop at it. Shapes already outside can only move inward.
+- Handle look via `look`/`drawHandle`, constraints via `constrain(next, previous, { action, handle })`, snapping via `snap`, per-shape rules via `rules` (custom shapes register an `EditRule`).
+- Runs on engine event priorities: grabbing a handle is handled before your tool and stops propagation.
 
 ## Events
 
-- Pointer: `pointerdown/move/up/cancel`, `dblclick`, `wheel`. `event.image` (image coordinates), `event.preventNavigation()`, `event.stopPropagation()`
-  - Pen and touch: `event.pointerType` (`'mouse' | 'pen' | 'touch'`), `event.pressure` (0–1, pen pressure), `event.samples()` (every position since the last `pointermove`, in image coordinates; for smooth strokes with pens and high-rate mice)
-  - Two fingers always zoom and pan. If a tool had the first finger it gets a `pointercancel`, and the engine drives the viewport until all fingers are up. Works when the viewport implements `zoomBy` and `panBy` (both built-in viewports do)
-- `engine.on(type, fn, { priority })`: higher-priority listeners go first
-- `change`: annotations added, updated, removed or replaced (once per call). For syncing lists, panels and stores
-- `statechange`: selection, hover, hidden and other state changes
-- `maskchange`: pixels of a mask attached with `addMask` changed (once per painting call or batch)
-- `viewchange`, `render` (frame stats, including shape/mask/decorator/GPU submit times)
+- Pointer: `pointerdown/move/up/cancel`, `dblclick`, `wheel`. `event.image` (image coordinates), `event.preventNavigation()`, `event.stopPropagation()`.
+  - Pen and touch: `event.pointerType` (`'mouse' | 'pen' | 'touch'`), `event.pressure` (0–1, pen pressure), `event.samples()` (every position since the last `pointermove`, in image coordinates; for smooth strokes with pens and high-rate mice).
+  - Two fingers always zoom and pan. If a tool had the first finger it gets a `pointercancel`, and the engine drives the viewport until all fingers are up. Works when the viewport implements `zoomBy` and `panBy` (both built-in viewports do).
+- `engine.on(type, fn, { priority })`: higher-priority listeners go first.
+- `change`: annotations added, updated, removed or replaced (once per call). For syncing lists, panels and stores.
+- `statechange`: selection, hover, hidden and other state changes.
+- `maskchange`: pixels of a mask attached with `addMask` changed (once per painting call or batch).
+- `viewchange`, `render` (frame stats, including shape/mask/decorator/GPU submit times).
 
 Pressing buttons inside HTML decorators does not reach the engine's pointer events (your tools).
 
@@ -302,7 +302,7 @@ import { addNavigatorLayer } from '@annotix/osd';
 // A 2D canvas over the OSD navigator (under its view rectangle). What to draw is yours: dots, bounds, heatmaps...
 const nav = addNavigatorLayer(viewer, {
   draw(ctx, transform) {
-    // forEach: annotations with their bounds, no copies (a few ms even for 300k)
+    // forEach: annotations with their bounds, no copies (a few ms even for 300K)
     engine.forEach((annotation, bounds) => {
       const [x, y] = imageToScreen(
         transform,
@@ -372,7 +372,7 @@ clipShapeToRect(annotation.shape, img); // clipped pieces: boxes stay boxes, ell
 shapeBounds(annotation.shape);
 translateShape(annotation.shape, dx, dy);
 
-// Shape types (a custom shape's `type` can be any string, so `switch` alone doesn't narrow)
+// Shape types (a custom shape's `type` can be any string, so `switch` alone does not narrow)
 if (isShapeType(annotation.shape, 'mask')) annotation.shape.maskId;
 if (isBuiltinShape(annotation.shape)) annotation.shape.type; // 'bbox' | 'ellipse' | 'polygon' | 'polyline' | 'keypoints' | 'mask'
 
@@ -386,23 +386,36 @@ polys.map((rings) => ({ type: 'polygon', rings }));
 bitmapToPolygons(bits, 256, 256, { threshold: 127, origin: [cropX, cropY], scale: cropW / 256 });
 ```
 
+## Other extension points
+
+- Draw drafts, handles and cursors in `engine.layers.overlay` (image coordinates) and `engine.layers.screen` (screen coordinates).
+- Implement `ViewportAdapter` to support other viewers (add `zoomBy` and `panBy` for two-finger zoom).
+- `engine.forEach((annotation, bounds) => ...)`: iterate everything (no copies, bounds included). `getAll()` only when you need a copy.
+- `engine.forEachIn(rect, (annotation, bounds) => ...)`: the same within an area. `query(rect)` only when you need an array.
+- `engine.isVisible(id)`: whether it is actually drawn given style and state (hidden classes are left out of hitTest too).
+
 ## React
 
 ```tsx
-<AnnotixView createViewport={...} annotationStyle={style} onReady={setEngine}>
-  <MyTools /> {/* useAnnotix(), useAnnotixEvent() inside */}
-</AnnotixView>
+import type { Annotix } from '@annotix/pixi';
+import { AnnotixView, useAnnotixSelection } from '@annotix/react';
+import { useState } from 'react';
 
-const selectedIds = useAnnotixSelection(engine); // ids with the flag; re-renders only when they change ('hovered' etc. work too)
+function App() {
+  const [engine, setEngine] = useState<Annotix>();
+  // Ids with the flag; re-renders only when they change ('hovered' etc. work too)
+  const selectedIds = useAnnotixSelection(engine);
+  return (
+    <AnnotixView createViewport={createViewport} annotationStyle={style} onReady={setEngine}>
+      <MyTools /> {/* useAnnotix(), useAnnotixEvent() inside */}
+    </AnnotixView>
+  );
+}
 ```
 
-## Other extension points
-
-- Draw drafts, handles and cursors in `engine.layers.overlay` (image coordinates) and `engine.layers.screen` (screen coordinates)
-- Implement `ViewportAdapter` to support other viewers (add `zoomBy` and `panBy` for two-finger zoom)
-- `engine.forEach((annotation, bounds) => ...)`: iterate everything (no copies, bounds included). `getAll()` only when you need a copy
-- `engine.forEachIn(rect, (annotation, bounds) => ...)`: the same within an area. `query(rect)` only when you need an array
-- `engine.isVisible(id)`: whether it is actually drawn given style and state (hidden classes are left out of hitTest too)
+- `annotations` on `<AnnotixView>` is compared by object identity per id, so keep unchanged annotations as the same objects.
+- `options` takes the `createAnnotix` options and is read once at mount. `onError` receives setup errors.
+- Inside the view: `useAnnotix`, `useAnnotixEvent`. With an engine from `onReady`: `useAnnotixEvent`, `useAnnotixSelection`.
 
 ## Errors
 

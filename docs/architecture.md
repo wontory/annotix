@@ -6,7 +6,7 @@
 Your app (tools, data, undo, UI)
   │
   ├─ @annotix/react   <AnnotixView>, <AnnotixMinimap>, hooks
-  ├─ @annotix/edit    transform handles, drawn in the overlay layer
+  ├─ @annotix/edit    transform handles, drawn in the screen layer
   ├─ @annotix/osd     OpenSeadragon → ViewportAdapter
   │
   ├─ @annotix/pixi
@@ -40,11 +40,11 @@ Rotation and flips are part of the transform, so everything stays exact under bo
 
 ## Annotations
 
-- **Chunks**: shapes are grouped into square cells of the image and each cell is drawn as a few meshes. Cells come in levels, each twice the size of the one below, and the zoom picks the level. Zoomed out over a 200,000 × 200,000 px image with 100k annotations, the view is a few dozen draw objects.
+- **Chunks**: shapes are grouped into square cells of the image and each cell is drawn as a few meshes. Cells come in levels, each twice the size of the one below, and the zoom picks the level. Zoomed out over a 200,000 × 200,000 px image with 100K annotations, the view is a few dozen draw objects.
 - **Meshes**: built-in shapes are written straight into typed arrays instead of going through PixiJS `Graphics`, which takes less than half the memory. Custom shapes can use either.
 - **Dots**: a shape smaller than 3 screen px is drawn as a 4-vertex dot.
 - **Strokes**: the shader applies stroke widths and keypoint sizes in screen px. They stay exact during a zoom, and zooming out does not rebuild chunks.
-- **Rebuilds** are spread over frames (8 ms each by default). The previous drawing stays up until the new one is complete, so a half-built chunk is never shown.
+- **Rebuilds** are spread over frames (about 8 ms each). The previous drawing stays up until the new one is complete, so a half-built chunk is never shown.
 
 ## Spatial index
 
@@ -73,7 +73,7 @@ The engine keeps a reference to each annotation you give it and never changes on
 
 - **Annotix only draws.** Tools, undo and file formats differ between products, so they stay in the app. The engine provides what they all need: events in image px, hit tests and layers to draw on.
 - **Your data stays yours.** Annotations are plain objects and masks are `MaskData` you create. You tell the engine what changed, and it redraws only that.
-- **Viewers are behind an interface.** `ViewportAdapter` keeps OpenSeadragon out of the renderer, so ordinary images don't need it and other viewers can be added.
+- **Viewers are behind an interface.** `ViewportAdapter` keeps OpenSeadragon out of the renderer, so ordinary images do not need it and other viewers can be added.
 - **Shapes are drawn in chunks, not one object each.** Hundreds of thousands of PixiJS objects are too slow to update and cull. The price is that one edit rebuilds a chunk.
 - **Masks are sparse tiles.** A full bitmap for a 200,000 × 200,000 px image would take 40 GB. Tiles make memory and uploads follow what was painted.
-- **Editing is a separate package.** Apps that only show annotations don't load it, and an app can replace it with its own handles.
+- **Editing is a separate package.** Apps that only show annotations do not load it, and an app can replace it with its own handles.
