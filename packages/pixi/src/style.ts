@@ -47,7 +47,7 @@ function hashString(text: string): number {
   return Math.abs(hash);
 }
 
-export const defaultStyle: StyleFunction = (annotation, state) => {
+export function defaultStyle(annotation: Annotation, state: AnnotationState): Style {
   const color = PALETTE[hashString(annotation.classId ?? '') % PALETTE.length] ?? 0;
   return {
     stroke: state.selected ? 0xffffff : color,
@@ -56,7 +56,7 @@ export const defaultStyle: StyleFunction = (annotation, state) => {
     fillAlpha: state.hovered || state.selected ? 0.3 : 0.15,
     pointRadius: 4,
   };
-};
+}
 
 export function resolveStyle(style: Style): ResolvedStyle {
   return {

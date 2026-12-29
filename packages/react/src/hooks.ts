@@ -29,19 +29,24 @@ export function useAnnotixEvent<K extends keyof AnnotixEvents>(
   }, [engine, type]);
 }
 
+interface FlagStore {
+  getSnapshot: () => readonly string[];
+  subscribe: (listener: () => void) => () => void;
+}
+
 /** The ids carrying a flag as an external store; the array changes only when the ids do. */
-function createFlagStore(engine: Annotix | undefined, flag: string) {
+function createFlagStore(engine: Annotix | undefined, flag: string): FlagStore {
   let ids: readonly string[] = [];
   let stale = true;
   return {
-    getSnapshot: (): readonly string[] => {
+    getSnapshot: () => {
       if (!engine || !stale) return ids;
       stale = false;
       const next = engine.getIdsWithState(flag);
       if (ids.length !== next.length || ids.some((id, i) => id !== next[i])) ids = next;
       return ids;
     },
-    subscribe: (listener: () => void): (() => void) => {
+    subscribe: (listener) => {
       if (!engine) return () => {};
       const update = () => {
         stale = true;
@@ -65,8 +70,8 @@ function createFlagStore(engine: Annotix | undefined, flag: string) {
 }
 
 /**
- * Ids carrying a state flag (default `'selected'`), as React state. Updates only when that
- * flag changes, so panels showing the selection re-render rarely.
+ * Ids carrying a state flag, as React state. Default `'selected'`. Updates only when that flag
+ * changes, so panels showing the selection re-render rarely.
  */
 export function useAnnotixSelection(
   engine: Annotix | undefined,

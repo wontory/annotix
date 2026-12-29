@@ -1,52 +1,59 @@
 // oxlint-disable-next-line typescript/no-explicit-any -- event maps are user-defined
 export type EventMap = Record<string, any>;
 
-interface Handler {
-  // A method, so that handlers of any payload fit: `on` and `emit` pair them up by event.
-  fn(payload: unknown): void;
+interface Registration {
+  // A method, so that listeners of any payload fit: `on` and `emit` pair them up by event.
+  listener(payload: unknown): void;
   priority: number;
 }
 
 /** Typed event emitter; listeners with a higher priority run first. */
 export class Emitter<E extends EventMap> {
-  private handlers = new Map<keyof E, Handler[]>();
+  private readonly registrations = new Map<keyof E, Registration[]>();
 
-  /** Higher `priority` runs first; equal priorities run in subscription order. */
-  on<K extends keyof E>(event: K, handler: (payload: E[K]) => void, priority = 0): () => void {
-    let list = this.handlers.get(event);
+  /**
+   * Adds a listener. Higher `priority` runs first; equal priorities run in subscription order.
+   * Returns a function that removes this registration only.
+   */
+  on<K extends keyof E>(event: K, listener: (payload: E[K]) => void, priority = 0): () => void {
+    let list = this.registrations.get(event);
     if (!list) {
       list = [];
-      this.handlers.set(event, list);
+      this.registrations.set(event, list);
     }
-    const entry: Handler = { fn: handler, priority };
-    const i = list.findIndex((x) => x.priority < priority);
+    const entry: Registration = { listener, priority };
+    const i = list.findIndex((other) => other.priority < priority);
     if (i < 0) list.push(entry);
     else list.splice(i, 0, entry);
-    return () => this.off(event, handler);
+    return () => {
+      const at = list.indexOf(entry);
+      if (at !== -1) list.splice(at, 1);
+    };
   }
 
-  off<K extends keyof E>(event: K, handler: (payload: E[K]) => void): void {
-    const list = this.handlers.get(event);
+  /** Removes the first registration of a listener (the one with the highest priority). */
+  off<K extends keyof E>(event: K, listener: (payload: E[K]) => void): void {
+    const list = this.registrations.get(event);
     if (!list) return;
-    const i = list.findIndex((x) => x.fn === handler);
+    const i = list.findIndex((entry) => entry.listener === listener);
     if (i >= 0) list.splice(i, 1);
   }
 
-  /** Calls handlers in priority order; stops early once `stopped()` returns true. */
+  /** Calls listeners in priority order; stops early once `stopped()` returns true. */
   emit<K extends keyof E>(event: K, payload: E[K], stopped?: () => boolean): void {
-    const list = this.handlers.get(event);
+    const list = this.registrations.get(event);
     if (!list) return;
     for (const entry of Array.from(list)) {
-      entry.fn(payload);
+      entry.listener(payload);
       if (stopped?.()) return;
     }
   }
 
   has(event: keyof E): boolean {
-    return (this.handlers.get(event)?.length ?? 0) > 0;
+    return (this.registrations.get(event)?.length ?? 0) > 0;
   }
 
   clear(): void {
-    this.handlers.clear();
+    this.registrations.clear();
   }
 }

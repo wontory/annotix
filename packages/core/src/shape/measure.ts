@@ -36,14 +36,13 @@ export function shapeToRings(
   options: { ellipseStep?: number } = {},
 ): number[][] | undefined {
   if (!isBuiltinShape(shape)) return undefined;
-  const shapes = shape;
-  switch (shapes.type) {
+  switch (shape.type) {
     case 'bbox':
-      return [bboxCorners(shapes)];
+      return [bboxCorners(shape)];
     case 'ellipse':
-      return [ellipseRing(shapes, options.ellipseStep)];
+      return [ellipseRing(shape, options.ellipseStep)];
     case 'polygon':
-      return shapes.rings.map((ring) => ring.slice());
+      return shape.rings.map((ring) => ring.slice());
     default:
       return undefined;
   }
@@ -52,14 +51,13 @@ export function shapeToRings(
 /** Filled area in image px² (exact for bbox/ellipse, fill-rule aware for polygons). 0 for others. */
 export function shapeArea(shape: Shape): number {
   if (!isBuiltinShape(shape)) return 0;
-  const shapes = shape;
-  switch (shapes.type) {
+  switch (shape.type) {
     case 'bbox':
-      return shapes.width * shapes.height;
+      return shape.width * shape.height;
     case 'ellipse':
-      return Math.PI * shapes.rx * shapes.ry;
+      return Math.PI * shape.rx * shape.ry;
     case 'polygon':
-      return polygonArea(shapes.rings);
+      return polygonArea(shape.rings);
     default:
       return 0;
   }
@@ -87,21 +85,20 @@ function pathLength(points: readonly number[], closed: boolean): number {
  */
 export function shapeLength(shape: Shape): number {
   if (!isBuiltinShape(shape)) return 0;
-  const shapes = shape;
-  switch (shapes.type) {
+  switch (shape.type) {
     case 'bbox':
-      return 2 * (shapes.width + shapes.height);
+      return 2 * (shape.width + shape.height);
     case 'ellipse':
       // Ramanujan's approximation.
       return (
         Math.PI *
-        (3 * (shapes.rx + shapes.ry) -
-          Math.sqrt((3 * shapes.rx + shapes.ry) * (shapes.rx + 3 * shapes.ry)))
+        (3 * (shape.rx + shape.ry) -
+          Math.sqrt((3 * shape.rx + shape.ry) * (shape.rx + 3 * shape.ry)))
       );
     case 'polygon':
-      return pathLength(shapes.rings[0] ?? [], true);
+      return pathLength(shape.rings[0] ?? [], true);
     case 'polyline':
-      return pathLength(shapes.points, false);
+      return pathLength(shape.points, false);
     default:
       return 0;
   }

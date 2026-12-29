@@ -1,7 +1,7 @@
-export { bitmapToPolygons, maskToPolygons } from './mask/contour';
-export type { BitmapToPolygonsOptions, MaskToPolygonsOptions } from './mask/contour';
 export { AnnotixError, isAnnotixError } from './errors';
 export type { AnnotixErrorCode } from './errors';
+export { bitmapToPolygons, maskToPolygons } from './mask/contour';
+export type { BitmapToPolygonsOptions, MaskToPolygonsOptions } from './mask/contour';
 export { Emitter } from './utils/emitter';
 export type { EventMap } from './utils/emitter';
 export {
@@ -17,7 +17,6 @@ export {
   hitPolygon,
   hitPolyline,
   keypointsBounds,
-  pointInRings,
   polygonBounds,
   polylineBounds,
   simplifyFlat,
@@ -56,7 +55,7 @@ export {
   scaleRectAroundCenter,
   unionRect,
 } from './utils/rect';
-export { rleDecode, rleEncode, rleValueAt, runEnd, wordView } from './mask/rle';
+export { rleDecode, rleEncode, rleValueAt } from './mask/rle';
 export { clipShapeToRect, shapeBounds, shapeInsideRect, translateShape } from './shape/shape-ops';
 export { SpatialIndex } from './index/spatial-index';
 export {

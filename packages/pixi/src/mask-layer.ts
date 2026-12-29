@@ -64,11 +64,10 @@ class MaskView {
    * One 1×1 texture per value for solid cells: over a big painted area there are many of
    * them, and sharing a texture lets them batch into a few draw calls.
    */
-  private solids = new Map<number, Solid>();
-  private unsubscribe: () => void;
+  private readonly solids = new Map<number, Solid>();
+  private readonly unsubscribe: () => void;
 
   constructor(
-    readonly id: string,
     readonly mask: MaskData,
     style: MaskStyle,
     onDirty: () => void,
@@ -94,8 +93,9 @@ class MaskView {
   setStyle(style: Partial<MaskStyle>): void {
     this.style = { ...this.style, ...style };
     this.buildLut();
-    for (const grid of this.grids())
+    for (const grid of this.grids()) {
       for (const cell of grid.cells.values()) if (cell.solid < 0 && cell.sprite) cell.dirty = 'all';
+    }
   }
 
   solid(value: number): Texture {
@@ -203,8 +203,9 @@ function cellTiles(mask: MaskData, cx: number, cy: number, span: number): number
       if (tx >= tx0 && tx < tx1 && ty >= ty0 && ty < ty1) out.push(mask.key(tx, ty));
     });
   } else {
-    for (let ty = ty0; ty < ty1; ty++)
+    for (let ty = ty0; ty < ty1; ty++) {
       for (let tx = tx0; tx < tx1; tx++) if (mask.hasTile(tx, ty)) out.push(mask.key(tx, ty));
+    }
   }
   return out;
 }
@@ -217,7 +218,7 @@ export interface MaskLayerOptions {
 /** Draws masks: uploads the visible tiles to textures and only the rows that changed. */
 export class MaskLayer {
   readonly container = new Container({ label: 'annotix:masks' });
-  private views = new Map<string, MaskView>();
+  private readonly views = new Map<string, MaskView>();
   stats = { masks: 0, tiles: 0, uploadedTexels: 0, rawBytes: 0, compressedBytes: 0 };
   private lastCompact = 0;
   private lastScale = Number.NaN;
@@ -228,13 +229,13 @@ export class MaskLayer {
   private compactLeft = false;
 
   constructor(
-    private onDirty: () => void,
-    private options: MaskLayerOptions,
+    private readonly onDirty: () => void,
+    private readonly options: MaskLayerOptions,
   ) {}
 
   add(id: string, mask: MaskData, style: MaskStyle): void {
     this.remove(id);
-    const maskView = new MaskView(id, mask, style, this.onDirty);
+    const maskView = new MaskView(mask, style, this.onDirty);
     this.views.set(id, maskView);
     this.container.addChild(maskView.container);
     // The memory figures are stale now: recount on the next frame, not a second later (an idle
@@ -296,7 +297,7 @@ export class MaskLayer {
   clear(): void {
     if (this.compactTimer) clearTimeout(this.compactTimer);
     this.compactTimer = 0;
-    for (const id of Array.from(this.views.keys())) this.remove(id);
+    for (const id of this.views.keys()) this.remove(id);
   }
 
   frame(view: { scale: number; bounds: Rect }): boolean {
@@ -345,7 +346,9 @@ export class MaskLayer {
           staging.container.visible = true;
           maskView.shown = staging;
           maskView.staging = null;
-        } else more = true;
+        } else {
+          more = true;
+        }
       }
       for (const cell of maskView.shown.cells.values()) if (cell.sprite) tiles++;
     }
@@ -361,9 +364,9 @@ export class MaskLayer {
       for (const maskView of this.views.values()) {
         if (maskView.mask.compact(2000, Math.max(0, until - performance.now())))
           this.compactLeft = true;
-        const mem = maskView.mask.memory();
-        rawBytes += mem.rawBytes;
-        compressedBytes += mem.compressedBytes;
+        const memory = maskView.mask.memory();
+        rawBytes += memory.rawBytes;
+        compressedBytes += memory.compressedBytes;
       }
       if (this.compactLeft) more = true;
       // Come back later (without rendering every frame) while something is left to compress.
@@ -393,13 +396,13 @@ export class MaskLayer {
   /** Builds and patches the cells in view. False if the budget ran out first. */
   private updateGrid(maskView: MaskView, grid: Grid, bounds: Rect): boolean {
     const mask = maskView.mask;
-    const cs = grid.span * mask.tileSize;
+    const cellSize = grid.span * mask.tileSize;
     const columnCount = Math.ceil(mask.columns / grid.span);
-    const nrows = Math.ceil(mask.rows / grid.span);
-    const cx0 = Math.max(0, Math.floor(bounds.x / cs) - 1);
-    const cy0 = Math.max(0, Math.floor(bounds.y / cs) - 1);
-    const cx1 = Math.min(columnCount - 1, Math.floor((bounds.x + bounds.width) / cs) + 1);
-    const cy1 = Math.min(nrows - 1, Math.floor((bounds.y + bounds.height) / cs) + 1);
+    const rowCount = Math.ceil(mask.rows / grid.span);
+    const cx0 = Math.max(0, Math.floor(bounds.x / cellSize) - 1);
+    const cy0 = Math.max(0, Math.floor(bounds.y / cellSize) - 1);
+    const cx1 = Math.min(columnCount - 1, Math.floor((bounds.x + bounds.width) / cellSize) + 1);
+    const cy1 = Math.min(rowCount - 1, Math.floor((bounds.y + bounds.height) / cellSize) + 1);
     for (const [k, cell] of grid.cells) {
       const cx = k % columnCount;
       const cy = Math.floor(k / columnCount);
@@ -444,7 +447,7 @@ export class MaskLayer {
     const mask = maskView.mask;
     const tileSize = mask.tileSize;
     const span = grid.span;
-    const cs = span * tileSize;
+    const cellSize = span * tileSize;
     const keys = cellTiles(mask, cx, cy, span);
     const lookups = Math.min(span * span, mask.tileCount);
     if (keys.length === 0) {
@@ -464,7 +467,7 @@ export class MaskLayer {
     if (solid !== undefined) {
       if (cell.solid !== solid) {
         dropSprite(cell);
-        cell.sprite = this.place(maskView.solid(solid), grid, cx, cy, cs);
+        cell.sprite = this.place(maskView.solid(solid), grid, cx, cy, cellSize);
         cell.solid = solid;
       }
       return lookups + 1;
@@ -482,10 +485,12 @@ export class MaskLayer {
         alphaMode: 'premultiplied-alpha',
         scaleMode: grid.factor === 1 ? 'nearest' : 'linear',
       });
-      cell.sprite = this.place(new Texture({ source }), grid, cx, cy, cs);
+      cell.sprite = this.place(new Texture({ source }), grid, cx, cy, cellSize);
       cell.source = source;
       cell.u32 = new Uint32Array(rgba.buffer);
-    } else cell.u32.fill(0);
+    } else {
+      cell.u32.fill(0);
+    }
     for (const k of keys)
       this.writeBlock(
         maskView,
@@ -514,12 +519,12 @@ export class MaskLayer {
     return cost;
   }
 
-  private place(texture: Texture, grid: Grid, cx: number, cy: number, cs: number): Sprite {
+  private place(texture: Texture, grid: Grid, cx: number, cy: number, cellSize: number): Sprite {
     const sprite = new Sprite(texture);
-    sprite.x = cx * cs;
-    sprite.y = cy * cs;
-    sprite.width = cs;
-    sprite.height = cs;
+    sprite.x = cx * cellSize;
+    sprite.y = cy * cellSize;
+    sprite.width = cellSize;
+    sprite.height = cellSize;
     grid.container.addChild(sprite);
     return sprite;
   }
@@ -584,8 +589,9 @@ export class MaskLayer {
         let value = 0;
         for (let j = 0; j < k; j++) {
           const row = (line * k + j) * thumb + x * k;
-          for (let i = 0; i < k; i++)
+          for (let i = 0; i < k; i++) {
             if ((texels[row + i] ?? 0) > value) value = texels[row + i] ?? 0;
+          }
         }
         out[start + x] = lut[value] ?? 0;
       }

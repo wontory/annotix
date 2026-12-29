@@ -24,8 +24,8 @@ function tierOf(box: { minX: number; minY: number; maxX: number; maxY: number })
 
 /**
  * Bulk-loaded entries: a packed Hilbert R-tree (Flatbush), built in one pass from typed
- * arrays: several times faster to build than an R-tree and a fraction of the memory.
- * It can't change, so removed entries are only flagged.
+ * arrays. It builds several times faster than an R-tree and takes a fraction of the memory.
+ * It cannot change, so removed entries are only flagged.
  */
 interface Static {
   tree: Flatbush;
@@ -47,11 +47,11 @@ interface Tier {
  *
  * Entries are split into one index per size tier, so "everything here at least N px big"
  * (labels, decorators) only touches the tiers that can contain such boxes — at an overview
- * with 100k tiny annotations on screen that query stays almost free.
+ * with 100K tiny annotations on screen that query stays almost free.
  */
 export class SpatialIndex {
   private tiers: (Tier | undefined)[] = [];
-  private entries = new Map<string, Entry>();
+  private readonly entries = new Map<string, Entry>();
 
   get size(): number {
     return this.entries.size;
@@ -118,17 +118,18 @@ export class SpatialIndex {
   private compactTier(tier: Tier): void {
     const fixed = tier.fixed;
     const live = fixed ? fixed.entries.filter((entry, i) => !fixed.dead[i]) : [];
-    if (tier.dynamic) live.push(...tier.dynamic.all());
+    // One by one: spreading a big tier into `push` overflows the stack.
+    if (tier.dynamic) for (const entry of tier.dynamic.all()) live.push(entry);
     tier.dynamic = null;
-    tier.fixed = live.length ? buildStatic(live) : null;
+    tier.fixed = live.length > 0 ? buildStatic(live) : null;
   }
 
   /** Box around every entry, or undefined when empty. */
   extent(): Rect | undefined {
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
+    let x0 = Number.POSITIVE_INFINITY;
+    let y0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    let y1 = Number.NEGATIVE_INFINITY;
     for (const tier of this.tiers) {
       if (!tier) continue;
       const fixed = tier.fixed;
@@ -141,7 +142,7 @@ export class SpatialIndex {
       const root:
         | { minX: number; minY: number; maxX: number; maxY: number; children: unknown[] }
         | undefined = tier.dynamic?.toJSON();
-      if (root?.children.length) {
+      if (root && root.children.length > 0) {
         x0 = Math.min(x0, root.minX);
         y0 = Math.min(y0, root.minY);
         x1 = Math.max(x1, root.maxX);
@@ -200,10 +201,12 @@ export class SpatialIndex {
           return false;
         });
       }
-      if (tier.dynamic)
-        for (const entry of tier.dynamic.search(area))
+      if (tier.dynamic) {
+        for (const entry of tier.dynamic.search(area)) {
           if (exact || Math.max(entry.maxX - entry.minX, entry.maxY - entry.minY) >= minSize)
             fn(entry.id, entry.minX, entry.minY, entry.maxX, entry.maxY);
+        }
+      }
     }
   }
 
@@ -217,7 +220,8 @@ function buildStatic(list: Entry[]): Static {
   const tree = new Flatbush(list.length);
   let slot = 0;
   for (const entry of list) {
-    entry.slot = slot++;
+    entry.slot = slot;
+    slot++;
     tree.add(entry.minX, entry.minY, entry.maxX, entry.maxY);
   }
   tree.finish();

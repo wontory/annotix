@@ -11,7 +11,7 @@ export interface TextLabelOptions extends Omit<
 > {
   /** What to write. Return '' to show nothing for this annotation. */
   text: (annotation: Annotation, state: AnnotationState, ctx: DecoratorContext) => string;
-  /** Badge color behind the text, or undefined for bare (outlined) text. Default: no badge. */
+  /** Badge color behind the text, or undefined for bare (outlined) text. Default no badge. */
   background?: (annotation: Annotation, state: AnnotationState) => ColorSource | undefined;
   /** Text color (tints the glyphs; the outline stays dark). Default white. */
   color?: (annotation: Annotation, state: AnnotationState) => ColorSource;
@@ -42,7 +42,7 @@ export interface TextLabelOptions extends Omit<
  *
  * ```ts
  * engine.addDecorator('label', textLabel({
- *   text: (a) => a.classId ?? '',
+ *   text: (annotation) => annotation.classId ?? '',
  *   background: (annotation) => colors[annotation.classId],
  *   minScreenSize: 40,
  * }));

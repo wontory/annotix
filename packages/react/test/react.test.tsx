@@ -68,7 +68,9 @@ afterEach(cleanup);
 
 describe('AnnotixView', () => {
   it('creates the engine, gives it to its children and destroys it on unmount', async () => {
-    const Child = () => <p>{useAnnotix() === engine ? 'ready' : 'wrong engine'}</p>;
+    function Child() {
+      return <p>{useAnnotix() === engine ? 'ready' : 'wrong engine'}</p>;
+    }
     const onReady = vi.fn<(engine: Annotix) => void>();
     const view = render(
       <AnnotixView createViewport={() => viewport} onReady={onReady}>
@@ -79,23 +81,23 @@ describe('AnnotixView', () => {
     await screen.findByText('ready');
     expect(onReady).toHaveBeenCalledWith(engine);
     view.unmount();
-    expect(engine.destroy).toHaveBeenCalledOnce();
+    expect(engine.destroy).toHaveBeenCalledTimes(1);
   });
 
   it('sends only what changed between two lists', async () => {
-    const [annotation, item, third] = [box('a'), box('b'), box('c')];
+    const [first, second, third] = [box('a'), box('b'), box('c')];
     const show = (list: Annotation[]) => (
       <AnnotixView createViewport={() => viewport} annotations={list} />
     );
-    const view = render(show([annotation, item]));
-    await waitFor(() => expect(engine.setAnnotations).toHaveBeenCalledWith([annotation, item]));
+    const view = render(show([first, second]));
+    await waitFor(() => expect(engine.setAnnotations).toHaveBeenCalledWith([first, second]));
 
     const moved = box('b');
     view.rerender(show([moved, third]));
     expect(engine.remove).toHaveBeenCalledWith(['a']);
     expect(engine.add).toHaveBeenCalledWith([third]);
     expect(engine.update).toHaveBeenCalledWith([moved]);
-    expect(engine.setAnnotations).toHaveBeenCalledOnce();
+    expect(engine.setAnnotations).toHaveBeenCalledTimes(1);
   });
 
   it('reports a viewport that fails to open', async () => {
@@ -122,10 +124,10 @@ describe('hooks', () => {
     hook.rerender({ handler: second });
     engine.emit('viewchange', {});
     expect(first).not.toHaveBeenCalled();
-    expect(second).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledTimes(1);
     hook.unmount();
     engine.emit('viewchange', {});
-    expect(second).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledTimes(1);
   });
 
   it('useAnnotixSelection follows the selected ids', () => {

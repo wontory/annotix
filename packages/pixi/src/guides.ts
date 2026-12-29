@@ -7,7 +7,7 @@ export interface GuideLine {
 }
 
 export interface GuideOptions {
-  /** Lines between image pixels once a pixel is at least `minScale` screen px (default 8). */
+  /** Lines between image pixels once a pixel is at least `minScale` screen px. Default 8. */
   pixelGrid?: boolean | (GuideLine & { minScale?: number });
   /** Regular grid every `spacing` image px (fades out when lines get closer than 8 screen px). */
   grid?: false | (GuideLine & { spacing: number });
@@ -21,17 +21,17 @@ export class GuideLayer {
   readonly world = new Container({ label: 'annotix:guides' });
   /** Screen space, on top. */
   readonly screen = new Container({ label: 'annotix:crosshair' });
-  private gridG = new Graphics();
-  private crossG = new Graphics();
+  private readonly gridGraphics = new Graphics();
+  private readonly crosshairGraphics = new Graphics();
   private options: GuideOptions = {};
   private key = '';
   private pointer: Point | undefined;
   private gridDrawn = false;
-  private crossDrawn = false;
+  private crosshairDrawn = false;
 
   constructor() {
-    this.world.addChild(this.gridG);
-    this.screen.addChild(this.crossG);
+    this.world.addChild(this.gridGraphics);
+    this.screen.addChild(this.crosshairGraphics);
   }
 
   set(options: GuideOptions): void {
@@ -63,13 +63,14 @@ export class GuideLayer {
         Math.floor(view.y / step) * step +
         step * 2,
     };
-    const pg = typeof options.pixelGrid === 'object' ? options.pixelGrid : {};
+    const pixelGrid = typeof options.pixelGrid === 'object' ? options.pixelGrid : {};
+    const minPixelScale = pixelGrid.minScale ?? 8;
     const spacing = options.grid ? options.grid.spacing : 0;
     const gridOn = spacing > 0 && spacing * transform.scale >= 8;
-    const pixelOn = Boolean(options.pixelGrid) && transform.scale >= (pg.minScale ?? 8);
+    const pixelOn = Boolean(options.pixelGrid) && transform.scale >= minPixelScale;
     if (!gridOn && !pixelOn) {
       // Nothing to show at this zoom: leave the Graphics alone (no per-frame GPU rebuild).
-      if (this.gridDrawn) this.gridG.clear();
+      if (this.gridDrawn) this.gridGraphics.clear();
       this.gridDrawn = false;
       this.key = '';
     }
@@ -81,9 +82,9 @@ export class GuideLayer {
     if (key && key !== this.key) {
       this.key = key;
       this.gridDrawn = true;
-      const graphics = this.gridG.clear();
+      const graphics = this.gridGraphics.clear();
       const px = 1 / transform.scale;
-      const lines = (spacing: number, line: GuideLine, defAlpha: number) => {
+      const lines = (spacing: number, line: GuideLine, defaultAlpha: number) => {
         const x0 = Math.ceil(visible.x / spacing) * spacing;
         const y0 = Math.ceil(visible.y / spacing) * spacing;
         const x1 = visible.x + visible.width;
@@ -92,7 +93,7 @@ export class GuideLayer {
         for (let y = y0; y <= y1; y += spacing) graphics.moveTo(visible.x, y).lineTo(x1, y);
         graphics.stroke({
           color: line.color ?? 0xffffff,
-          alpha: line.alpha ?? defAlpha,
+          alpha: line.alpha ?? defaultAlpha,
           width: px,
         });
       };
@@ -102,28 +103,25 @@ export class GuideLayer {
           lines(options.grid.spacing, options.grid, Math.min(0.35, (screenStep - 8) / 40 + 0.1));
       }
       if (options.pixelGrid) {
-        const pix = typeof options.pixelGrid === 'object' ? options.pixelGrid : {};
-        const min = pix.minScale ?? 8;
-        if (transform.scale >= min)
-          lines(1, pix, Math.min(0.3, ((transform.scale - min) / min) * 0.3 + 0.08));
+        const zoomedIn = (transform.scale - minPixelScale) / minPixelScale;
+        if (transform.scale >= minPixelScale)
+          lines(1, pixelGrid, Math.min(0.3, zoomedIn * 0.3 + 0.08));
       }
     }
     if (!(options.crosshair && this.pointer)) {
-      if (this.crossDrawn) this.crossG.clear();
-      this.crossDrawn = false;
+      if (this.crosshairDrawn) this.crosshairGraphics.clear();
+      this.crosshairDrawn = false;
       return;
     }
-    this.crossDrawn = true;
-    const graphics = this.crossG.clear();
-    {
-      const line = typeof options.crosshair === 'object' ? options.crosshair : {};
-      const [x, y] = this.pointer;
-      graphics
-        .moveTo(0, y + 0.5)
-        .lineTo(size.width, y + 0.5)
-        .moveTo(x + 0.5, 0)
-        .lineTo(x + 0.5, size.height)
-        .stroke({ color: line.color ?? 0xffffff, alpha: line.alpha ?? 0.5, width: 1 });
-    }
+    this.crosshairDrawn = true;
+    const graphics = this.crosshairGraphics.clear();
+    const line = typeof options.crosshair === 'object' ? options.crosshair : {};
+    const [x, y] = this.pointer;
+    graphics
+      .moveTo(0, y + 0.5)
+      .lineTo(size.width, y + 0.5)
+      .moveTo(x + 0.5, 0)
+      .lineTo(x + 0.5, size.height)
+      .stroke({ color: line.color ?? 0xffffff, alpha: line.alpha ?? 0.5, width: 1 });
   }
 }

@@ -36,15 +36,23 @@ export interface ImageViewport extends ViewportAdapter {
 async function decode(
   source: ImageViewportOptions['source'],
 ): Promise<ImageBitmap | HTMLImageElement | HTMLCanvasElement> {
-  if (typeof source === 'string') {
-    const response = await fetch(source);
-    if (!response.ok)
-      throw new AnnotixError('LOAD', `Failed to load ${source} (${response.status}).`);
-    return createImageBitmap(await response.blob());
+  try {
+    if (typeof source === 'string') {
+      const response = await fetch(source);
+      if (!response.ok)
+        throw new AnnotixError('LOAD', `Failed to load ${source} (${response.status}).`);
+      return await createImageBitmap(await response.blob());
+    }
+    if (source instanceof Blob) return await createImageBitmap(source);
+    // A broken image is `complete` too, with no size; decoding it reports why.
+    if (source instanceof HTMLImageElement && (!source.complete || source.naturalWidth === 0))
+      await source.decode();
+    return source;
+  } catch (error) {
+    if (error instanceof AnnotixError) throw error;
+    const name = typeof source === 'string' ? source : 'the image';
+    throw new AnnotixError('LOAD', `Failed to load ${name}.`, { cause: error });
   }
-  if (source instanceof Blob) return createImageBitmap(source);
-  if (source instanceof HTMLImageElement && !source.complete) await source.decode();
-  return source;
 }
 
 const isColorMatrix = (matrix: number[]): matrix is ColorMatrixFilter['matrix'] =>

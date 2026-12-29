@@ -65,7 +65,7 @@ export interface KeypointsShape {
   readonly type: 'keypoints';
   /** Flat [x0, y0, x1, y1, ...]. */
   readonly points: readonly number[];
-  /** COCO-style per point: 0 = not labeled, 1 = labeled but occluded, 2 = visible. Defaults to 2. */
+  /** COCO-style per point: 0 = not labeled, 1 = labeled but occluded, 2 = visible. Default 2. */
   readonly visibility?: readonly number[];
   /** Pairs of point indices to connect. */
   readonly edges?: readonly (readonly [number, number])[];
@@ -93,17 +93,18 @@ export type BuiltinShape =
   | KeypointsShape
   | MaskShape;
 
-/** Any shape. Custom shape types are registered on the renderer. */
+/** A shape of your own. Custom shape types are registered on the renderer. */
 export interface CustomShape {
   readonly type: string;
   readonly [key: string]: unknown;
 }
 
+/** Any shape, built-in or custom. */
 export type Shape = BuiltinShape | CustomShape;
 
 /**
  * Narrows a shape to the built-in ones, so that `switch (shape.type)` knows the fields of each.
- * (On `Shape` itself it can't: a custom shape's `type` may be any string.)
+ * (On `Shape` itself it cannot: a custom shape's `type` may be any string.)
  */
 export function isBuiltinShape(shape: Shape): shape is BuiltinShape {
   // A switch rather than a Set: this runs for every shape on load.

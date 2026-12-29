@@ -29,6 +29,9 @@ import { packColor } from './mesh-builder';
 import type { MeshBuilder } from './mesh-builder';
 import type { AnnotationState, ResolvedStyle } from './style';
 
+/** Shapes smaller than this many screen px are drawn as a square dot when zoomed out. */
+export const DOT_PX = 3;
+
 export interface DrawContext {
   /** Screen px per image px. */
   readonly scale: number;
@@ -89,13 +92,13 @@ function buildLine(
   out: MeshBuilder,
   points: ArrayLike<number>,
   closed: boolean,
-  st: [number, number],
+  stroke: [number, number],
   style: ResolvedStyle,
   ctx: DrawContext,
 ): void {
   if (style.dash)
-    out.strokeDashed(points, closed, st[1], st[0], style.dash[0], style.dash[1], ctx.pixel);
-  else out.stroke(points, closed, st[1], st[0]);
+    out.strokeDashed(points, closed, stroke[1], stroke[0], style.dash[0], style.dash[1], ctx.pixel);
+  else out.stroke(points, closed, stroke[1], stroke[0]);
 }
 
 /**
@@ -126,8 +129,8 @@ function buildClosed(
     if (convex) out.fillConvex(points, fill);
     else out.fillPolygon([points], fill);
   }
-  const st = strokeOf(style);
-  if (st) buildLine(out, points, true, st, style, ctx);
+  const stroke = strokeOf(style);
+  if (stroke) buildLine(out, points, true, stroke, style, ctx);
 }
 
 export function fillAndStroke(
@@ -180,7 +183,7 @@ export function drawPath(
   }
   if (style.stroke === null || style.strokeWidth <= 0 || style.strokeAlpha <= 0) return;
   const dashes = dashLine(points, closed, style.dash[0] * ctx.pixel, style.dash[1] * ctx.pixel);
-  if (!dashes.length) return;
+  if (dashes.length === 0) return;
   for (const dash of dashes) {
     graphics.moveTo(dash[0] ?? 0, dash[1] ?? 0);
     for (let i = 2; i + 1 < dash.length; i += 2) graphics.lineTo(dash[i] ?? 0, dash[i + 1] ?? 0);
@@ -192,9 +195,6 @@ export function drawPath(
     alignment: 0.5,
   });
 }
-
-/** Shapes smaller than this many screen px are drawn as a dot-sized rect. */
-const TINY = 3;
 
 function drawTiny(graphics: Graphics, bounds: Rect, style: ResolvedStyle, ctx: DrawContext): void {
   const side = Math.max(bounds.width, bounds.height, ctx.pixel * 1.5);
@@ -211,7 +211,7 @@ function drawTiny(graphics: Graphics, bounds: Rect, style: ResolvedStyle, ctx: D
 }
 
 const isTiny = (bounds: Rect, ctx: DrawContext) =>
-  ctx.simplified && Math.max(bounds.width, bounds.height) * ctx.scale < TINY;
+  ctx.simplified && Math.max(bounds.width, bounds.height) * ctx.scale < DOT_PX;
 
 function ellipsePoints(shape: EllipseShape, ctx: DrawContext): number[] {
   const screenR = Math.max(shape.rx, shape.ry) * ctx.scale;
@@ -341,8 +341,8 @@ const polygon: ShapeRenderer<PolygonShape> = {
     const fill = fillOf(style);
     if (fill !== null)
       for (const poly of resolvedFill(shape, outer, tolerance)) out.fillPolygon(poly, fill);
-    const st = strokeOf(style);
-    if (st) for (const ring of rings) buildLine(out, ring, true, st, style, ctx);
+    const stroke = strokeOf(style);
+    if (stroke) for (const ring of rings) buildLine(out, ring, true, stroke, style, ctx);
   },
   cost: (shape) => shape.rings.reduce((total, ring) => total + ring.length / 2, 0),
 };
@@ -360,8 +360,8 @@ const polyline: ShapeRenderer<PolylineShape> = {
     const bounds = polylineBounds(shape);
     if (isTiny(bounds, ctx)) return buildTiny(out, bounds, style, ctx);
     const points = ctx.simplified ? simplifyFlat(shape.points, ctx.pixel * 0.5) : shape.points;
-    const st = strokeOf(style);
-    if (points.length >= 4 && st) buildLine(out, points, false, st, style, ctx);
+    const stroke = strokeOf(style);
+    if (points.length >= 4 && stroke) buildLine(out, points, false, stroke, style, ctx);
   },
   cost: (shape) => shape.points.length / 2,
 };
@@ -384,19 +384,19 @@ const keypoints: ShapeRenderer<KeypointsShape> = {
       return;
     }
     const visibilityAt = (i: number) => shape.visibility?.[i] ?? 2;
-    if (shape.edges?.length && style.stroke !== null && style.dash) {
+    if (shape.edges && shape.edges.length > 0 && style.stroke !== null && style.dash) {
       for (const [from, to] of shape.edges) {
         if (visibilityAt(from) === 0 || visibilityAt(to) === 0) continue;
         const points = shape.points;
-        const seg = [
+        const segment = [
           points[from * 2] ?? 0,
           points[from * 2 + 1] ?? 0,
           points[to * 2] ?? 0,
           points[to * 2 + 1] ?? 0,
         ];
-        drawPath(graphics, seg, false, style, ctx);
+        drawPath(graphics, segment, false, style, ctx);
       }
-    } else if (shape.edges?.length && style.stroke !== null) {
+    } else if (shape.edges && shape.edges.length > 0 && style.stroke !== null) {
       for (const [from, to] of shape.edges) {
         if (visibilityAt(from) === 0 || visibilityAt(to) === 0) continue;
         graphics.moveTo(shape.points[from * 2] ?? 0, shape.points[from * 2 + 1] ?? 0);
@@ -424,21 +424,21 @@ const keypoints: ShapeRenderer<KeypointsShape> = {
       return;
     }
     const visibilityAt = (i: number) => shape.visibility?.[i] ?? 2;
-    const st = strokeOf(style);
-    if (shape.edges?.length && st) {
+    const stroke = strokeOf(style);
+    if (shape.edges && shape.edges.length > 0 && stroke) {
       for (const [from, to] of shape.edges) {
         if (visibilityAt(from) === 0 || visibilityAt(to) === 0) continue;
-        const seg = [
+        const segment = [
           shape.points[from * 2] ?? 0,
           shape.points[from * 2 + 1] ?? 0,
           shape.points[to * 2] ?? 0,
           shape.points[to * 2 + 1] ?? 0,
         ];
-        buildLine(out, seg, false, st, style, ctx);
+        buildLine(out, segment, false, stroke, style, ctx);
       }
     }
     const faint = packColor(rgb, 0.4);
-    const segs = Math.max(8, Math.min(24, Math.ceil(style.pointRadius * 2)));
+    const segments = Math.max(8, Math.min(24, Math.ceil(style.pointRadius * 2)));
     for (let i = 0; i + 1 < shape.points.length; i += 2) {
       const visibility = visibilityAt(i / 2);
       if (visibility === 0) continue;
@@ -447,7 +447,7 @@ const keypoints: ShapeRenderer<KeypointsShape> = {
         shape.points[i + 1] ?? 0,
         radius,
         visibility === 1 ? faint : solid,
-        segs,
+        segments,
       );
     }
   },

@@ -11,7 +11,7 @@ const apply = (matrix: number[], rgb: [number, number, number]) => {
 };
 
 describe('image filter', () => {
-  it('identity and simple ops', () => {
+  it('recognizes the identity and applies simple filters', () => {
     expect(isIdentityFilter({})).toBe(true);
     expect(isIdentityFilter({ brightness: 1, contrast: 1, channels: {} })).toBe(true);
     expect(isIdentityFilter({ gamma: 2 })).toBe(false);

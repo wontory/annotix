@@ -2,4 +2,6 @@
 
 ## 0.1.0
 
-Initial release.
+### Minor Changes
+
+- Initial release. Types, geometry, spatial index and tiled masks.

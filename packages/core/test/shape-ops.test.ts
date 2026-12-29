@@ -12,7 +12,7 @@ import {
 const RECT = { x: 0, y: 0, width: 100, height: 100 };
 
 describe('shape ops', () => {
-  it('bounds and translate', () => {
+  it('computes bounds and moves shapes', () => {
     expect(shapeBounds({ type: 'ellipse', cx: 10, cy: 20, rx: 5, ry: 3 })).toEqual({
       x: 5,
       y: 17,
@@ -41,7 +41,7 @@ describe('shape ops', () => {
     const circle = clipShapeToRect({ type: 'ellipse', cx: 0, cy: 50, rx: 20, ry: 20 }, RECT);
     expect(circle).toHaveLength(1);
     const [half] = circle;
-    if (!half || !isShapeType(half, 'polygon')) throw new Error('not a polygon');
+    if (!half || !isShapeType(half, 'polygon')) throw new Error('Expected a polygon.');
     const area = polygonArea(half.rings);
     expect(area).toBeGreaterThan(Math.PI * 400 * 0.48);
     expect(area).toBeLessThan(Math.PI * 400 * 0.52);
@@ -49,11 +49,11 @@ describe('shape ops', () => {
   });
 
   it('splits polylines and hides keypoints outside', () => {
-    const pl = clipShapeToRect(
+    const pieces = clipShapeToRect(
       { type: 'polyline', points: [50, 50, 150, 50, 150, 60, 50, 60] },
       RECT,
     );
-    expect(pl.map((shape) => isShapeType(shape, 'polyline') && shape.points)).toEqual([
+    expect(pieces.map((shape) => isShapeType(shape, 'polyline') && shape.points)).toEqual([
       [50, 50, 100, 50],
       [100, 60, 50, 60],
     ]);

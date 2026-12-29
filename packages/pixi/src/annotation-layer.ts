@@ -4,21 +4,10 @@ import { Container, Graphics, Mesh } from 'pixi.js';
 
 import { destroyBuiltMesh, MeshBuilder, packColor } from './mesh-builder';
 import type { BuiltMesh } from './mesh-builder';
-import { buildDot } from './shapes';
+import { buildDot, DOT_PX } from './shapes';
 import type { DrawContext, ShapeRenderer } from './shapes';
 import { resolveStyle } from './style';
 import type { AnnotationState, StyleFunction } from './style';
-
-/**
- * Annotations are drawn in spatial chunks, organized as a quadtree of levels:
- * level 0 cells are `chunkSize` image px, level k cells are `chunkSize · 2^k`.
- * The level is picked so a cell is roughly `targetChunkPx` screen px, which keeps the
- * number of draw objects small at every zoom (a 200k² slide zoomed out is a handful of
- * Graphics, not thousands).
- *
- * Chunks are rebuilt into a back buffer over several frames (within a vertex budget)
- * and swapped in when complete, so zooming never shows half-built chunks.
- */
 
 /**
  * A chunk's drawing: meshes for shapes with a `build` (the built-ins) and for dots,
@@ -52,16 +41,13 @@ function cellKey(cx: number, cy: number, zIndex: number): ChunkKey {
 /** One context is reused for every shape of a frame, with its state swapped. */
 type MutableContext = { -readonly [K in keyof DrawContext]: DrawContext[K] };
 
-/** Shapes smaller than this many screen px are drawn as a square dot when zoomed out. */
-const DOT_PX = 3;
-
 interface Build {
   bucket: number;
   ids: string[];
   next: number;
   parts: Part[];
-  cur: Graphics | null;
-  curCost: number;
+  graphics: Graphics | null;
+  graphicsCost: number;
   /** Collects triangles of shapes that can `build` (flushed into a Mesh part). */
   mesh: MeshBuilder | null;
   /** Only the zoom bucket changed: hold the result and swap it in together with its neighbors. */
@@ -85,7 +71,6 @@ const serves = (built: Built | null, bucket: number): boolean =>
   built !== null && (built.bucket === bucket || (built.zoomFree && built.bucket > bucket));
 
 interface Chunk {
-  level: number;
   /** Stacking band (annotation zIndex). */
   zIndex: number;
   key: ChunkKey;
@@ -106,13 +91,13 @@ interface Level {
   cell: number;
   chunks: Map<ChunkKey, Chunk>;
   /** Records still to sort into this level's cells (a new level fills over a few frames). */
-  filling: IterableIterator<Rec> | null;
+  filling: IterableIterator<AnnotationRecord> | null;
 }
 
 /** Time per frame for sorting records into a new level's cells, ms. */
 const FILL_MS = 6;
 
-interface Rec {
+interface AnnotationRecord {
   annotation: Annotation;
   bounds: Rect;
   cost: number;
@@ -132,16 +117,16 @@ export interface AnnotationLayerOptions {
   activeMs: number;
   /** Screen px a chunk cell should roughly cover. Default 1024. */
   targetChunkPx?: number;
-  /** Vertices per Graphics object inside a chunk. Default 4 000. */
+  /** Vertices per Graphics object inside a chunk. Default 4,000. */
   partBudget?: number;
   /**
-   * Tessellates a finished part now. Pixi otherwise does it lazily on the first render it is
+   * Tessellates a finished part now. PixiJS otherwise does it lazily on the first render it is
    * visible in, which for a zoom rebuild is the frame all chunks swap in together.
    */
   prepare?: (graphics: Graphics) => void;
   /** Time for rebuilds per frame, ms, on top of `rebuildBudget`. Default 8. */
   buildMs?: number;
-  /** Built geometry of unused levels is freed after this many ms. Default 8000. */
+  /** Built geometry of unused levels is freed after this many ms. Default 8,000. */
   evictMs?: number;
   /** Zoom-dependent rebuilds wait until the scale has been still this long. Default 150. */
   settleMs?: number;
@@ -161,20 +146,31 @@ export interface LayerStats {
 const EMPTY_STATE: AnnotationState = Object.freeze({});
 const MAX_LEVEL = 16;
 
-/** Draws the annotations: groups shapes into chunks, rebuilds what changed and answers hit tests. */
+/**
+ * Draws the annotations: groups shapes into chunks, rebuilds what changed and answers hit tests.
+ *
+ * Annotations are drawn in spatial chunks, organized as a quadtree of levels:
+ * level 0 cells are `chunkSize` image px, level k cells are `chunkSize · 2^k`.
+ * The level is picked so a cell is roughly `targetChunkPx` screen px, which keeps the
+ * number of draw objects small at every zoom (a 200K² slide zoomed out is a handful of
+ * Graphics, not thousands).
+ *
+ * Chunks are rebuilt into a back buffer over several frames (within a vertex budget)
+ * and swapped in when complete, so zooming never shows half-built chunks.
+ */
 export class AnnotationLayer {
   readonly container = new Container({ label: 'annotix:annotations' });
   readonly index = new SpatialIndex();
-  private chunkLayer = new Container({ label: 'annotix:chunks' });
-  private bands = new Map<number, Container>();
-  private activeLayer = new Container({ label: 'annotix:active' });
-  private highlightLayer = new Container({ label: 'annotix:highlights' });
-  private records = new Map<string, Rec>();
+  private readonly chunkLayer = new Container({ label: 'annotix:chunks' });
+  private readonly bands = new Map<number, Container>();
+  private readonly activeLayer = new Container({ label: 'annotix:active' });
+  private readonly highlightLayer = new Container({ label: 'annotix:highlights' });
+  private readonly records = new Map<string, AnnotationRecord>();
   private levels: (Level | undefined)[] = [];
   private shown = new Set<Chunk>();
-  private actives = new Set<Rec>();
-  private states = new Map<string, AnnotationState>();
-  private highlights = new Map<string, { graphics: Graphics; dirty: boolean }>();
+  private readonly actives = new Set<AnnotationRecord>();
+  private readonly states = new Map<string, AnnotationState>();
+  private readonly highlights = new Map<string, { graphics: Graphics; dirty: boolean }>();
   private styleFn: StyleFunction;
   private lastBucket = Number.NaN;
   private lastScale = Number.NaN;
@@ -198,9 +194,9 @@ export class AnnotationLayer {
   };
 
   constructor(
-    private shapes: Map<string, ShapeRenderer>,
+    private readonly shapes: Map<string, ShapeRenderer>,
     style: StyleFunction,
-    private options: AnnotationLayerOptions,
+    private readonly options: AnnotationLayerOptions,
   ) {
     this.styleFn = style;
     this.container.addChild(this.chunkLayer, this.activeLayer, this.highlightLayer);
@@ -223,18 +219,18 @@ export class AnnotationLayer {
     fn: (annotation: Annotation, bounds: Rect) => void,
     visibleOnly = false,
   ): void {
-    const visit = (record: Rec) => {
-      if (visibleOnly && !this.recVisible(record)) return;
+    const visit = (record: AnnotationRecord) => {
+      if (visibleOnly && !this.isRecordVisible(record)) return;
       fn(record.annotation, record.bounds);
     };
     // Covering most of the content (an overview), a scan beats the index: no id lookups.
-    const ext = this.index.extent();
+    const extent = this.index.extent();
     const x1 = rect.x + rect.width;
     const y1 = rect.y + rect.height;
-    if (ext) {
-      const ix = Math.max(0, Math.min(x1, ext.x + ext.width) - Math.max(rect.x, ext.x));
-      const iy = Math.max(0, Math.min(y1, ext.y + ext.height) - Math.max(rect.y, ext.y));
-      if (ix * iy > 0.25 * ext.width * ext.height) {
+    if (extent) {
+      const ix = Math.max(0, Math.min(x1, extent.x + extent.width) - Math.max(rect.x, extent.x));
+      const iy = Math.max(0, Math.min(y1, extent.y + extent.height) - Math.max(rect.y, extent.y));
+      if (ix * iy > 0.25 * extent.width * extent.height) {
         for (const record of this.records.values()) {
           const bounds = record.bounds;
           if (
@@ -296,7 +292,7 @@ export class AnnotationLayer {
     this.clear();
     const items: { id: string; bounds: Rect }[] = [];
     for (const annotation of list) {
-      const record = this.makeRec(annotation);
+      const record = this.makeRecord(annotation);
       this.records.set(annotation.id, record);
       items.push({ id: annotation.id, bounds: record.bounds });
     }
@@ -310,7 +306,7 @@ export class AnnotationLayer {
       this.update(annotation);
       return;
     }
-    const record = this.makeRec(annotation);
+    const record = this.makeRecord(annotation);
     this.records.set(annotation.id, record);
     this.index.set(annotation.id, record.bounds);
     this.chunkIn(record);
@@ -340,7 +336,7 @@ export class AnnotationLayer {
     } else {
       const graphics = new Graphics();
       this.activeLayer.addChild(graphics);
-      record.active = { graphics: graphics, until, dirty: true };
+      record.active = { graphics, until, dirty: true };
       this.actives.add(record);
     }
     const highlight = this.highlights.get(annotation.id);
@@ -391,7 +387,7 @@ export class AnnotationLayer {
     const next: AnnotationState = Object.fromEntries(
       Object.entries({ ...previous, ...patch }).filter(([, on]) => on),
     );
-    if (Object.keys(next).length) this.states.set(id, next);
+    if (Object.keys(next).length > 0) this.states.set(id, next);
     else this.states.delete(id);
 
     // Anything other than selected/hovered can change the base look, so chunks must redraw.
@@ -408,7 +404,7 @@ export class AnnotationLayer {
       else {
         const graphics = new Graphics();
         this.highlightLayer.addChild(graphics);
-        this.highlights.set(id, { graphics: graphics, dirty: true });
+        this.highlights.set(id, { graphics, dirty: true });
       }
     } else {
       this.dropHighlight(id);
@@ -421,11 +417,11 @@ export class AnnotationLayer {
    */
   isVisible(id: string): boolean {
     const record = this.records.get(id);
-    return record !== undefined && this.recVisible(record);
+    return record !== undefined && this.isRecordVisible(record);
   }
 
-  private recVisible(record: Rec): boolean {
-    const state = this.states.size ? this.states.get(record.annotation.id) : undefined;
+  private isRecordVisible(record: AnnotationRecord): boolean {
+    const state = this.states.size > 0 ? this.states.get(record.annotation.id) : undefined;
     if (state?.hidden) return false;
     // Only `visible` is needed: skip resolving the rest of the style.
     return this.styleFn(record.annotation, state ?? EMPTY_STATE).visible ?? true;
@@ -481,7 +477,9 @@ export class AnnotationLayer {
         // The highlight was blank while the active copy drew the state look; bring it back.
         const highlight = this.highlights.get(record.annotation.id);
         if (highlight) highlight.dirty = true;
-      } else more = true;
+      } else {
+        more = true;
+      }
     }
 
     // 2. Pick the level (with hysteresis so it doesn't flip at a boundary).
@@ -492,18 +490,19 @@ export class AnnotationLayer {
       this.targetLevel = Math.max(0, Math.min(MAX_LEVEL, Math.round(ideal)));
     }
     // With nothing on screen yet, fill the level at once; otherwise a bit per frame while the
-    // current level stays up (300k labels take a few frames, not one long one).
+    // current level stays up (300K labels take a few frames, not one long one).
     const shownLevel = this.levels[this.displayLevel];
     const target = this.ensureLevel(this.targetLevel, !shownLevel || Boolean(shownLevel.filling));
     if (target.filling) more = true;
 
     // 3. Find visible chunks at the target level and advance their builds.
     const visible: Chunk[] = [];
-    if (!target.filling)
+    if (!target.filling) {
       for (const chunk of target.chunks.values()) {
         if (chunk.contentDirty) this.recomputeContent(chunk);
         if (chunk.content && intersects(chunk.content, view.bounds)) visible.push(chunk);
       }
+    }
     const cx = view.bounds.x + view.bounds.width / 2;
     const cy = view.bounds.y + view.bounds.height / 2;
     // An edit's rebuild clears `dirty` when it starts, so one paused by the budget has to be
@@ -514,11 +513,11 @@ export class AnnotationLayer {
       (chunk.building && !chunk.building.deferSwap) ||
       (!serves(chunk.built, buildBucket) && !serves(chunk.ready, buildBucket));
     const work = visible.filter(needsWork);
-    work.sort((chunk, b) => {
+    work.sort((a, b) => {
       // Never-built first, then dirty, then closest to the view center.
-      if (!chunk.built !== !b.built) return chunk.built ? 1 : -1;
-      if (chunk.dirty !== b.dirty) return chunk.dirty ? -1 : 1;
-      return dist(chunk.content, cx, cy) - dist(b.content, cx, cy);
+      if (!a.built !== !b.built) return a.built ? 1 : -1;
+      if (a.dirty !== b.dirty) return a.dirty ? -1 : 1;
+      return dist(a.content, cx, cy) - dist(b.content, cx, cy);
     });
     let budget = this.options.rebuildBudget;
     let finished = 0;
@@ -540,7 +539,9 @@ export class AnnotationLayer {
           chunk.built = chunk.ready;
           chunk.shown = false;
           if (wasShown) setPartsVisible(chunk, true);
-        } else destroyParts(chunk.ready.parts);
+        } else {
+          destroyParts(chunk.ready.parts);
+        }
         chunk.ready = null;
       }
     }
@@ -568,13 +569,13 @@ export class AnnotationLayer {
 
     // 5. Active annotations and highlights are few; draw them at exact scale.
     for (const record of this.actives) {
-      const act = record.active;
-      if (!act) continue;
-      if (act.dirty || bucketChanged) {
-        this.drawSingle(act.graphics, record, this.getState(record.annotation.id), exactCtx);
-        act.dirty = false;
+      const { active } = record;
+      if (!active) continue;
+      if (active.dirty || bucketChanged) {
+        this.drawSingle(active.graphics, record, this.getState(record.annotation.id), exactCtx);
+        active.dirty = false;
       }
-      act.graphics.visible = intersects(record.bounds, view.bounds);
+      active.graphics.visible = intersects(record.bounds, view.bounds);
     }
     for (const [id, highlight] of this.highlights) {
       const record = this.records.get(id);
@@ -631,7 +632,8 @@ export class AnnotationLayer {
       };
       this.levels[k] = level;
     }
-    if (level.filling) this.fillLevel(level, k, sync ? Infinity : performance.now() + FILL_MS);
+    if (level.filling)
+      this.fillLevel(level, k, sync ? Number.POSITIVE_INFINITY : performance.now() + FILL_MS);
     return level;
   }
 
@@ -664,7 +666,7 @@ export class AnnotationLayer {
     }
   }
 
-  private addToLevel(record: Rec, level: Level, k: number): void {
+  private addToLevel(record: AnnotationRecord, level: Level, k: number): void {
     const bounds = record.bounds;
     const zIndex = record.annotation.zIndex ?? 0;
     const key = cellKey(
@@ -675,7 +677,6 @@ export class AnnotationLayer {
     let chunk = level.chunks.get(key);
     if (!chunk) {
       chunk = {
-        level: k,
         zIndex,
         key,
         ids: new Set(),
@@ -709,14 +710,14 @@ export class AnnotationLayer {
     record.cells[k] = key;
   }
 
-  private chunkIn(record: Rec): void {
+  private chunkIn(record: AnnotationRecord): void {
     this.levels.forEach((level, k) => {
       if (level) this.addToLevel(record, level, k);
     });
     record.chunked = true;
   }
 
-  private chunkOut(record: Rec): void {
+  private chunkOut(record: AnnotationRecord): void {
     this.forEachCell(record, (chunk, level) => {
       chunk.ids.delete(record.annotation.id);
       if (chunk.ids.size === 0) {
@@ -731,7 +732,7 @@ export class AnnotationLayer {
     record.chunked = false;
   }
 
-  private forEachCell(record: Rec, fn: (chunk: Chunk, level: Level) => void): void {
+  private forEachCell(record: AnnotationRecord, fn: (chunk: Chunk, level: Level) => void): void {
     for (let k = 0; k < record.cells.length; k++) {
       const key = record.cells[k];
       const level = this.levels[k];
@@ -784,8 +785,8 @@ export class AnnotationLayer {
         ids: [...chunk.ids],
         next: 0,
         parts: [],
-        cur: null,
-        curCost: 0,
+        graphics: null,
+        graphicsCost: 0,
         mesh: null,
         deferSwap: Boolean(chunk.built) && !chunk.dirty,
         baked: false,
@@ -842,20 +843,20 @@ export class AnnotationLayer {
         budget -= record.cost;
         continue;
       }
-      if (!build.cur || build.curCost >= partBudget) {
-        if (build.cur) this.options.prepare?.(build.cur);
-        build.cur = new Graphics();
+      if (!build.graphics || build.graphicsCost >= partBudget) {
+        if (build.graphics) this.options.prepare?.(build.graphics);
+        build.graphics = new Graphics();
         build.baked = true;
-        build.cur.visible = false;
-        this.band(chunk.zIndex).addChild(build.cur);
-        build.parts.push(build.cur);
-        build.curCost = 0;
+        build.graphics.visible = false;
+        this.band(chunk.zIndex).addChild(build.graphics);
+        build.parts.push(build.graphics);
+        build.graphicsCost = 0;
       }
-      renderer.draw(build.cur, record.annotation.shape, style, ctx);
-      build.curCost += record.cost;
+      renderer.draw(build.graphics, record.annotation.shape, style, ctx);
+      build.graphicsCost += record.cost;
       budget -= record.cost;
     }
-    if (build.next >= build.ids.length && build.cur) this.options.prepare?.(build.cur);
+    if (build.next >= build.ids.length && build.graphics) this.options.prepare?.(build.graphics);
     if (build.next >= build.ids.length) this.flushMesh(chunk, build);
     if (build.next >= build.ids.length && build.deferSwap) {
       chunk.ready = { bucket: build.bucket, parts: build.parts, zoomFree: !build.baked };
@@ -909,7 +910,7 @@ export class AnnotationLayer {
 
   // ---------- record internals ----------
 
-  private makeRec(annotation: Annotation): Rec {
+  private makeRecord(annotation: Annotation): AnnotationRecord {
     const renderer = this.renderer(annotation.shape.type);
     const bounds = renderer.bounds(annotation.shape);
     this.maxDimension = Math.max(this.maxDimension, bounds.width, bounds.height);
@@ -925,7 +926,7 @@ export class AnnotationLayer {
 
   private drawSingle(
     graphics: Graphics,
-    record: Rec,
+    record: AnnotationRecord,
     state: AnnotationState,
     ctx: MutableContext,
   ): void {
@@ -937,7 +938,7 @@ export class AnnotationLayer {
     this.renderer(record.annotation.shape.type).draw(graphics, record.annotation.shape, style, ctx);
   }
 
-  private dropActive(record: Rec): void {
+  private dropActive(record: AnnotationRecord): void {
     if (!record.active) return;
     record.active.graphics.destroy();
     record.active = null;
@@ -959,6 +960,6 @@ function setPartsVisible(chunk: Chunk, on: boolean): void {
 }
 
 function dist(rect: Rect | null, x: number, y: number): number {
-  if (!rect) return Infinity;
+  if (!rect) return Number.POSITIVE_INFINITY;
   return Math.hypot(rect.x + rect.width / 2 - x, rect.y + rect.height / 2 - y);
 }

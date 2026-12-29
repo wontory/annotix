@@ -1,10 +1,10 @@
 import { simplifyFlat } from '../shape/geometry';
-import { pointInPolygon } from '../shape/polygon';
+import { pointInPolygon, ringArea } from '../shape/polygon';
 import type { Rect } from '../types';
 import type { MaskData } from './mask';
 
 export interface MaskToPolygonsOptions {
-  /** Only pixels equal to this value count as inside. Default: any value above `threshold`. */
+  /** Only pixels equal to this value count as inside. Default any value above `threshold`. */
   value?: number;
   /** Pixels with a value above this count as inside (ignored when `value` is set). Default 0. */
   threshold?: number;
@@ -52,7 +52,7 @@ export function maskToPolygons(mask: MaskData, options: MaskToPolygonsOptions = 
     let ty = Math.floor(bounds.y / tileSize);
     ty <= Math.floor((bounds.y + height - 1) / tileSize);
     ty++
-  )
+  ) {
     for (
       let tx = Math.floor(bounds.x / tileSize);
       tx <= Math.floor((bounds.x + width - 1) / tileSize);
@@ -83,6 +83,7 @@ export function maskToPolygons(mask: MaskData, options: MaskToPolygonsOptions = 
         for (let x = x0; x < x1; x++) grid[target + x] = lut[data[source + x] ?? 0] ?? 0;
       }
     }
+  }
 
   return tracePolygons(grid, width, height, bounds.x, bounds.y, options);
 }
@@ -131,11 +132,11 @@ export function bitmapToPolygons(
   return out;
 }
 
-function ringArea(ring: readonly number[]) {
-  let sum = 0;
-  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2)
-    sum += (ring[j] ?? 0) * (ring[i + 1] ?? 0) - (ring[i] ?? 0) * (ring[j + 1] ?? 0);
-  return sum / 2;
+interface Outer {
+  ring: number[];
+  area: number;
+  box: Rect;
+  holes: number[][];
 }
 
 /** Traces a grid whose bit 0 marks inside pixels (bit 1 is used as scratch). */
@@ -143,11 +144,10 @@ function tracePolygons(
   grid: Uint8Array,
   width: number,
   height: number,
-  bx: number,
-  by: number,
+  offsetX: number,
+  offsetY: number,
   options: { simplify?: number; minArea?: number },
 ): number[][][] {
-  const b = { x: bx, y: by };
   const inside = (x: number, y: number) =>
     x >= 0 && y >= 0 && x < width && y < height && ((grid[y * width + x] ?? 0) & 1) === 1;
 
@@ -156,7 +156,7 @@ function tracePolygons(
   const loops: { ring: number[]; probe: [number, number] }[] = [];
   const DX = [1, 0, -1, 0];
   const DY = [0, 1, 0, -1];
-  for (let py = 0; py < height; py++)
+  for (let py = 0; py < height; py++) {
     for (let px = 0; px < width; px++) {
       const i = py * width + px;
       if (((grid[i] ?? 0) & 3) !== 1 || inside(px, py - 1)) continue;
@@ -167,40 +167,41 @@ function tracePolygons(
       let previous = -1;
       do {
         if (direction === 0) grid[y * width + x] = (grid[y * width + x] ?? 0) | 2;
-        if (direction !== previous) ring.push(x + b.x, y + b.y);
+        if (direction !== previous) ring.push(x + offsetX, y + offsetY);
         previous = direction;
         x += DX[direction] ?? 0;
         y += DY[direction] ?? 0;
-        // Pixels around vertex (x, y): a top-left, bb top-right, c bottom-left, d bottom-right.
-        const a = inside(x - 1, y - 1);
-        const bb = inside(x, y - 1);
+        // The four pixels around vertex (x, y).
+        const topLeft = inside(x - 1, y - 1);
+        const topRight = inside(x, y - 1);
         const bottomLeft = inside(x - 1, y);
         const bottomRight = inside(x, y);
-        if (a && bottomRight && !bb && !bottomLeft) direction = direction === 1 ? 0 : 2; // saddle: turn left to keep diagonals together
-        else if (bb && bottomLeft && !a && !bottomRight) direction = direction === 0 ? 3 : 1;
-        else if (bottomRight && !bb) direction = 0;
+        if (topLeft && bottomRight && !topRight && !bottomLeft) direction = direction === 1 ? 0 : 2; // saddle: turn left to keep diagonals together
+        else if (topRight && bottomLeft && !topLeft && !bottomRight)
+          direction = direction === 0 ? 3 : 1;
+        else if (bottomRight && !topRight) direction = 0;
         else if (bottomLeft && !bottomRight) direction = 1;
-        else if (a && !bottomLeft) direction = 2;
+        else if (topLeft && !bottomLeft) direction = 2;
         else direction = 3;
       } while (x !== px || y !== py || direction !== 0);
       // The start vertex is a corner unless the loop entered it heading right already.
       if (previous === 0) ring.splice(0, 2);
-      loops.push({ ring, probe: [px + b.x + 0.5, py + b.y + 0.5] });
+      loops.push({ ring, probe: [px + offsetX + 0.5, py + offsetY + 0.5] });
     }
+  }
 
   const minArea = options.minArea ?? 0;
   const tolerance = options.simplify ?? 1;
-  type Outer = { ring: number[]; area: number; box: Rect; holes: number[][] };
   const outers: Outer[] = [];
   const holes: { ring: number[]; probe: [number, number] }[] = [];
   for (const { ring, probe } of loops) {
     const area = ringArea(ring);
     if (Math.abs(area) < minArea || Math.abs(area) === 0) continue;
     if (area > 0) {
-      let x0 = Infinity;
-      let y0 = Infinity;
-      let x1 = -Infinity;
-      let y1 = -Infinity;
+      let x0 = Number.POSITIVE_INFINITY;
+      let y0 = Number.POSITIVE_INFINITY;
+      let x1 = Number.NEGATIVE_INFINITY;
+      let y1 = Number.NEGATIVE_INFINITY;
       for (let i = 0; i < ring.length; i += 2) {
         x0 = Math.min(x0, ring[i] ?? 0);
         x1 = Math.max(x1, ring[i] ?? 0);
@@ -209,7 +210,7 @@ function tracePolygons(
       }
       outers.push({
         ring,
-        area: area,
+        area,
         box: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
         holes: [],
       });
@@ -232,8 +233,9 @@ function tracePolygons(
     );
     owner?.holes.push(hole.ring);
   }
-  const simp = (ring: number[]) => (tolerance > 0 ? simplifyFlat(ring, tolerance, true) : ring);
+  const simplifyRing = (ring: number[]) =>
+    tolerance > 0 ? simplifyFlat(ring, tolerance, true) : ring;
   return outers
     .sort((first, second) => second.area - first.area)
-    .map((outer) => [simp(outer.ring), ...outer.holes.map(simp)]);
+    .map((outer) => [simplifyRing(outer.ring), ...outer.holes.map(simplifyRing)]);
 }

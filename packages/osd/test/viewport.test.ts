@@ -12,10 +12,18 @@ function events() {
   const addHandler = (name: string, handler: Handler) => {
     handlers.set(name, (handlers.get(name) ?? new Set()).add(handler));
   };
+  const removeHandler = (name: string, handler: Handler) => handlers.get(name)?.delete(handler);
   return {
     addHandler,
-    addOnceHandler: addHandler,
-    removeHandler: (name: string, handler: Handler) => handlers.get(name)?.delete(handler),
+    // As in OpenSeadragon, the registered handler is a wrapper: `removeHandler` does not find it.
+    addOnceHandler: (name: string, handler: Handler) => {
+      const once = (event: unknown) => {
+        removeHandler(name, once);
+        handler(event);
+      };
+      addHandler(name, once);
+    },
+    removeHandler,
     raise: (name: string, event: unknown = {}) => {
       for (const handler of handlers.get(name) ?? []) handler(event);
     },
@@ -68,7 +76,10 @@ describe('createOsdViewport', () => {
     const { viewer, controls } = fakeViewer({ open: false });
     const opening = createOsdViewport(viewer);
     controls.show();
-    expect((await opening).imageSize).toEqual({ width: 800, height: 600 });
+    const viewport = await opening;
+    expect(viewport.imageSize).toEqual({ width: 800, height: 600 });
+    viewport.destroy();
+    expect(controls.count()).toBe(0);
   });
 
   it('rejects when the image fails to open', async () => {
@@ -84,10 +95,10 @@ describe('createOsdViewport', () => {
     const listener = vi.fn<() => void>();
     viewport.onChange(listener);
     controls.raise('update-viewport');
-    expect(listener).toHaveBeenCalledOnce();
+    expect(listener).toHaveBeenCalledTimes(1);
     viewport.destroy();
     controls.raise('update-viewport');
-    expect(listener).toHaveBeenCalledOnce();
+    expect(listener).toHaveBeenCalledTimes(1);
     expect(controls.count()).toBe(0);
   });
 });

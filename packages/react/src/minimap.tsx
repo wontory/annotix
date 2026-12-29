@@ -2,7 +2,7 @@ import { isShapeType } from '@annotix/core';
 import type { Annotation, Point } from '@annotix/core';
 import type { Annotix } from '@annotix/pixi';
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent } from 'react';
+import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 
 export interface AnnotixMinimapProps {
   engine: Annotix | undefined;
@@ -14,13 +14,13 @@ export interface AnnotixMinimapProps {
    * memoize it: a new function redraws (that is how hiding a class shows up).
    */
   labelColor?: (annotation: Annotation) => number | undefined;
-  /** Longest side in CSS px (default 200). */
+  /** Longest side in CSS px. Default 200. */
   size?: number;
-  /** Debounce for redrawing labels after edits, ms (default 300). */
+  /** Debounce for redrawing labels after edits, ms. Default 300. */
   redrawDelay?: number;
-  /** Color of the viewport outline (default `#ff4d4f`). */
+  /** Color of the viewport outline. Default `#ff4d4f`. */
   viewColor?: string;
-  /** Accessible name (default `Minimap`). */
+  /** Accessible name. Default `Minimap`. */
   label?: string;
   className?: string;
   style?: CSSProperties;
@@ -31,7 +31,7 @@ export interface AnnotixMinimapProps {
  * to pan. Works on any viewport (OpenSeadragon, the plain PixiJS image, your own), because it
  * only uses the engine: image size, `screenToImage`, `panTo`.
  *
- * Labels are written straight into pixels (no paths), so 300k labels redraw in a few ms, and
+ * Labels are written straight into pixels (no paths), so 300K labels redraw in a few ms, and
  * only after edits settle; panning just moves the outline on a second canvas.
  */
 export function AnnotixMinimap({
@@ -44,7 +44,7 @@ export function AnnotixMinimap({
   label = 'Minimap',
   className,
   style,
-}: AnnotixMinimapProps) {
+}: AnnotixMinimapProps): ReactNode {
   const base = useRef<HTMLCanvasElement>(null);
   const view = useRef<HTMLCanvasElement>(null);
   const img = engine?.viewport.imageSize;
@@ -78,7 +78,7 @@ export function AnnotixMinimap({
   useEffect(() => {
     const canvas = base.current;
     if (!engine || !canvas) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(2, globalThis.devicePixelRatio ?? 1);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext('2d');
@@ -88,25 +88,24 @@ export function AnnotixMinimap({
       const canvasHeight = canvas.height;
       ctx.clearRect(0, 0, canvasWidth, canvasHeight);
       if (source) ctx.drawImage(source, 0, 0, canvasWidth, canvasHeight);
-      const pick = labelColor;
-      if (!pick) return;
+      if (!labelColor) return;
       const k = scale * dpr;
       const out = ctx.getImageData(0, 0, canvasWidth, canvasHeight);
       const px = new Uint32Array(out.data.buffer);
       const marked = new Uint32Array(canvasWidth * canvasHeight);
-      let gen = 0;
+      let generation = 0;
       engine.forEach((annotation, bounds) => {
-        const rgb = pick(annotation);
+        const rgb = labelColor(annotation);
         if (rgb === undefined) return;
         const red = (rgb >> 16) & 0xff;
         const green = (rgb >> 8) & 0xff;
-        const bl = rgb & 0xff;
+        const blue = rgb & 0xff;
         // ABGR in memory (little endian), blended 2:1 over what is there.
         const blend = (i: number) => {
           const under = px[i] ?? 0;
           px[i] =
             ((0xff << 24) |
-              (((((under >> 16) & 0xff) + 2 * bl) / 3) << 16) |
+              (((((under >> 16) & 0xff) + 2 * blue) / 3) << 16) |
               (((((under >> 8) & 0xff) + 2 * green) / 3) << 8) |
               (((under & 0xff) + 2 * red) / 3)) >>>
             0;
@@ -118,7 +117,7 @@ export function AnnotixMinimap({
           const [ox, oy] = shape.offset ?? [0, 0];
           const tileSize = mask.tileSize;
           const thumbSize = mask.thumbSize;
-          gen++;
+          generation++;
           mask.forEachTileKey((tx, ty) => {
             const thumb = mask.tileThumb(tx, ty);
             if (!thumb) return;
@@ -135,15 +134,16 @@ export function AnnotixMinimap({
                   canvasWidth,
                   Math.max(x0 + 1, Math.floor(px0 + (i + 1) * step)),
                 );
-                for (let y = Math.max(0, y0); y < y1; y++)
+                for (let y = Math.max(0, y0); y < y1; y++) {
                   for (let x = Math.max(0, x0); x < x1; x++) {
                     // Several texels can land on one pixel: blend it once.
                     const at = y * canvasWidth + x;
-                    if (marked[at] !== gen) {
-                      marked[at] = gen;
+                    if (marked[at] !== generation) {
+                      marked[at] = generation;
                       blend(at);
                     }
                   }
+                }
               }
             }
           });
@@ -182,7 +182,7 @@ export function AnnotixMinimap({
   useEffect(() => {
     const canvas = view.current;
     if (!engine || !canvas) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(2, globalThis.devicePixelRatio ?? 1);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext('2d');
@@ -236,8 +236,8 @@ export function AnnotixMinimap({
       style={{
         display: 'grid',
         margin: 0,
-        width: width,
-        height: height,
+        width,
+        height,
         touchAction: 'none',
         ...style,
       }}

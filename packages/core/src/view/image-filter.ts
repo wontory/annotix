@@ -22,7 +22,7 @@ export type ColorMatrix = number[];
 const IDENTITY: ColorMatrix = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
 
 /** `a` after `b` (apply b first). */
-function mul(a: ColorMatrix, b: ColorMatrix): ColorMatrix {
+function multiply(a: ColorMatrix, b: ColorMatrix): ColorMatrix {
   const out = new Array<number>(20).fill(0);
   for (let row = 0; row < 4; row++) {
     for (let column = 0; column < 5; column++) {
@@ -62,24 +62,24 @@ export function imageFilterMatrix(filter: ImageFilter): ColorMatrix {
   let matrix = IDENTITY;
   const saturation = filter.saturation ?? 1;
   if (saturation !== 1) {
-    const lr = 0.2126 * (1 - saturation);
-    const lg = 0.7152 * (1 - saturation);
-    const lb = 0.0722 * (1 - saturation);
-    matrix = mul(
+    const red = 0.2126 * (1 - saturation);
+    const green = 0.7152 * (1 - saturation);
+    const blue = 0.0722 * (1 - saturation);
+    matrix = multiply(
       [
-        lr + saturation,
-        lg,
-        lb,
+        red + saturation,
+        green,
+        blue,
         0,
         0,
-        lr,
-        lg + saturation,
-        lb,
+        red,
+        green + saturation,
+        blue,
         0,
         0,
-        lr,
-        lg,
-        lb + saturation,
+        red,
+        green,
+        blue + saturation,
         0,
         0,
         0,
@@ -91,10 +91,11 @@ export function imageFilterMatrix(filter: ImageFilter): ColorMatrix {
       matrix,
     );
   }
-  if ((filter.brightness ?? 1) !== 1) matrix = mul(scaleOffset(filter.brightness ?? 1, 0), matrix);
+  if ((filter.brightness ?? 1) !== 1)
+    matrix = multiply(scaleOffset(filter.brightness ?? 1, 0), matrix);
   const contrast = filter.contrast ?? 1;
-  if (contrast !== 1) matrix = mul(scaleOffset(contrast, 0.5 * (1 - contrast)), matrix);
-  if (filter.invert) matrix = mul(scaleOffset(-1, 1), matrix);
+  if (contrast !== 1) matrix = multiply(scaleOffset(contrast, 0.5 * (1 - contrast)), matrix);
+  if (filter.invert) matrix = multiply(scaleOffset(-1, 1), matrix);
   const channels = filter.channels;
   if (channels && (channels.r === false || channels.g === false || channels.b === false)) {
     const on = [channels.r !== false, channels.g !== false, channels.b !== false];

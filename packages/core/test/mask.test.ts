@@ -10,6 +10,7 @@ describe('MaskData', () => {
     const tile = mask.getTile(195, 195);
     expect(tile?.[(100_000 - 195 * 512) * 512 + (100_000 - 195 * 512)]).toBe(255);
   });
+
   it('paints across tile borders and reports dirty regions', () => {
     const mask = new MaskData({ width: 2048, height: 2048 });
     const seen: number[] = [];
@@ -18,6 +19,7 @@ describe('MaskData', () => {
     expect(mask.tileCount).toBe(2);
     expect(seen).toEqual([2]);
   });
+
   it('fills polygons with holes', () => {
     const mask = new MaskData({ width: 100, height: 100 }, { tileSize: 100 });
     mask.paintPolygon([
@@ -29,6 +31,7 @@ describe('MaskData', () => {
     expect(tile?.[10 * 100 + 10]).toBe(0);
     expect(tile?.[25 * 100 + 25]).toBe(0);
   });
+
   it('records patches for undo/redo', () => {
     const mask = new MaskData({ width: 1024, height: 1024 });
     const recorder = mask.record();
@@ -41,6 +44,7 @@ describe('MaskData', () => {
     mask.applyPatch(patch, 'redo');
     expect(mask.getTile(0, 0)?.[100 * 512 + 100]).toBe(255);
   });
+
   it('downsamples with max pooling', () => {
     const tile = new Uint8Array(8 * 8);
     tile[9] = 200;

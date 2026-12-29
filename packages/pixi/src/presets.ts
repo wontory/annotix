@@ -60,7 +60,7 @@ export interface CompareStyleOptions {
   show?: 'both' | 'truth' | 'predictions';
   /** Look of ground truth, and the starting point for predictions. Default `classStyle()`. */
   base?: StyleFunction;
-  /** Changes for predictions on top of `base`. Default: dashed `[6, 4]`, no fill. */
+  /** Changes for predictions on top of `base`. Default dashed `[6, 4]`, no fill. */
   prediction?: Style | ((annotation: Annotation, state: AnnotationState, base: Style) => Style);
 }
 

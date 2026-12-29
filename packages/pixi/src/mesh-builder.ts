@@ -46,7 +46,7 @@ function meshShader(): Shader {
 
 const rgbCache = new Map<unknown, number>();
 
-/** Any Pixi color (number, CSS string, ...) as 0xRRGGBB; non-numbers are cached. */
+/** Any PixiJS color (number, CSS string, ...) as 0xRRGGBB; non-numbers are cached. */
 function toRgb(color: ColorSource): number {
   if (typeof color === 'number') return color;
   let rgb = rgbCache.get(color);
@@ -64,13 +64,13 @@ export function packColor(color: ColorSource, alpha: number): number {
   const a = Math.max(0, Math.min(1, alpha));
   const red = Math.round(((rgb >> 16) & 0xff) * a);
   const green = Math.round(((rgb >> 8) & 0xff) * a);
-  const b = Math.round((rgb & 0xff) * a);
-  return ((Math.round(a * 255) << 24) | (b << 16) | (green << 8) | red) >>> 0;
+  const blue = Math.round((rgb & 0xff) * a);
+  return ((Math.round(a * 255) << 24) | (blue << 16) | (green << 8) | red) >>> 0;
 }
 
 /**
  * Writes triangles straight into typed arrays, for shapes drawn into chunks. Much cheaper
- * than Pixi `Graphics` (no instruction objects, no per-shape style conversion), and the
+ * than PixiJS `Graphics` (no instruction objects, no per-shape style conversion), and the
  * result is one compact mesh: 16 bytes per vertex plus indices.
  *
  * Coordinates are image px. Widths and radii are screen px: the shader applies them at the
@@ -78,11 +78,11 @@ export function packColor(color: ColorSource, alpha: number): number {
  */
 export class MeshBuilder {
   private positions = new Float32Array(4096 * 2);
-  private off = new Int16Array(4096 * 2);
+  private offsets = new Int16Array(4096 * 2);
   private colors = new Uint32Array(4096);
-  private idx = new Uint32Array(4096 * 3);
-  private vn = 0;
-  private iN = 0;
+  private indices = new Uint32Array(4096 * 3);
+  private usedVertices = 0;
+  private usedIndices = 0;
   /**
    * Set once something zoom-dependent was written (dashes are laid out in screen px at the
    * build zoom), so the mesh must be rebuilt when the zoom changes. Cleared by `take`.
@@ -90,46 +90,46 @@ export class MeshBuilder {
   baked = false;
 
   get vertexCount(): number {
-    return this.vn;
+    return this.usedVertices;
   }
 
   private reserve(verts: number, indices: number): void {
-    if (this.vn + verts > this.colors.length) {
-      const capacity = Math.max(this.colors.length * 2, this.vn + verts);
+    if (this.usedVertices + verts > this.colors.length) {
+      const capacity = Math.max(this.colors.length * 2, this.usedVertices + verts);
       const positions = new Float32Array(capacity * 2);
-      positions.set(this.positions.subarray(0, this.vn * 2));
-      const off = new Int16Array(capacity * 2);
-      off.set(this.off.subarray(0, this.vn * 2));
+      positions.set(this.positions.subarray(0, this.usedVertices * 2));
+      const offsets = new Int16Array(capacity * 2);
+      offsets.set(this.offsets.subarray(0, this.usedVertices * 2));
       const colors = new Uint32Array(capacity);
-      colors.set(this.colors.subarray(0, this.vn));
+      colors.set(this.colors.subarray(0, this.usedVertices));
       this.positions = positions;
-      this.off = off;
+      this.offsets = offsets;
       this.colors = colors;
     }
-    if (this.iN + indices > this.idx.length) {
-      const index = new Uint32Array(Math.max(this.idx.length * 2, this.iN + indices));
-      index.set(this.idx.subarray(0, this.iN));
-      this.idx = index;
+    if (this.usedIndices + indices > this.indices.length) {
+      const grown = new Uint32Array(Math.max(this.indices.length * 2, this.usedIndices + indices));
+      grown.set(this.indices.subarray(0, this.usedIndices));
+      this.indices = grown;
     }
   }
 
   /** (ox, oy) is a screen-px offset along image axes (keep it within ±512). */
   private vertex(x: number, y: number, color: number, ox = 0, oy = 0): number {
-    const index = this.vn++;
+    const index = this.usedVertices++;
     this.positions[index * 2] = x;
     this.positions[index * 2 + 1] = y;
-    this.off[index * 2] = Math.round(ox * OFFSET_STEPS);
-    this.off[index * 2 + 1] = Math.round(oy * OFFSET_STEPS);
+    this.offsets[index * 2] = Math.round(ox * OFFSET_STEPS);
+    this.offsets[index * 2 + 1] = Math.round(oy * OFFSET_STEPS);
     this.colors[index] = color;
     return index;
   }
 
   private tri(first: number, second: number, third: number): void {
-    const i = this.iN;
-    this.idx[i] = first;
-    this.idx[i + 1] = second;
-    this.idx[i + 2] = third;
-    this.iN = i + 3;
+    const i = this.usedIndices;
+    this.indices[i] = first;
+    this.indices[i + 1] = second;
+    this.indices[i + 2] = third;
+    this.usedIndices = i + 3;
   }
 
   /**
@@ -162,7 +162,7 @@ export class MeshBuilder {
     const count = points.length >> 1;
     if (count < 3) return;
     this.reserve(count, (count - 2) * 3);
-    const first = this.vn;
+    const first = this.usedVertices;
     for (let i = 0; i < count; i++) this.vertex(points[i * 2] ?? 0, points[i * 2 + 1] ?? 0, color);
     for (let i = 1; i < count - 1; i++) this.tri(first, first + i, first + i + 1);
   }
@@ -182,13 +182,17 @@ export class MeshBuilder {
       }
       flat = all;
     }
-    const tris = earcut(flat, holes, 2);
+    const triangles = earcut(flat, holes, 2);
     const count = flat.length >> 1;
-    this.reserve(count, tris.length);
-    const first = this.vn;
+    this.reserve(count, triangles.length);
+    const first = this.usedVertices;
     for (let i = 0; i < count; i++) this.vertex(flat[i * 2] ?? 0, flat[i * 2 + 1] ?? 0, color);
-    for (let i = 0; i < tris.length; i += 3)
-      this.tri(first + (tris[i] ?? 0), first + (tris[i + 1] ?? 0), first + (tris[i + 2] ?? 0));
+    for (let i = 0; i < triangles.length; i += 3)
+      this.tri(
+        first + (triangles[i] ?? 0),
+        first + (triangles[i + 1] ?? 0),
+        first + (triangles[i + 2] ?? 0),
+      );
   }
 
   /**
@@ -198,10 +202,10 @@ export class MeshBuilder {
   stroke(points: ArrayLike<number>, closed: boolean, width: number, color: number): void {
     const count = points.length >> 1;
     if (count < 2 || width <= 0) return;
-    const segs = closed ? count : count - 1;
-    this.reserve(segs * 4, segs * 6);
+    const segments = closed ? count : count - 1;
+    this.reserve(segments * 4, segments * 6);
     const half = Math.min(width / 2, OFFSET_MAX / 2);
-    for (let i = 0; i < segs; i++) {
+    for (let i = 0; i < segments; i++) {
       const j = (i + 1) % count;
       const x0 = points[i * 2] ?? 0;
       const y0 = points[i * 2 + 1] ?? 0;
@@ -245,10 +249,10 @@ export class MeshBuilder {
   fillCircle(cx: number, cy: number, radius: number, color: number, segments = 12): void {
     this.reserve(segments + 1, segments * 3);
     const center = this.vertex(cx, cy, color);
-    const rr = Math.min(radius, OFFSET_MAX);
+    const extent = Math.min(radius, OFFSET_MAX);
     for (let i = 0; i < segments; i++) {
       const angle = (i / segments) * Math.PI * 2;
-      this.vertex(cx, cy, color, Math.cos(angle) * rr, Math.sin(angle) * rr);
+      this.vertex(cx, cy, color, Math.cos(angle) * extent, Math.sin(angle) * extent);
     }
     for (let i = 0; i < segments; i++)
       this.tri(center, center + 1 + i, center + 1 + ((i + 1) % segments));
@@ -259,19 +263,19 @@ export class MeshBuilder {
    * premultiplied RGBA, triangle indices), or undefined if empty. Resets the builder.
    */
   take(): MeshArrays | undefined {
-    if (this.iN === 0) {
-      this.vn = 0;
+    if (this.usedIndices === 0) {
+      this.usedVertices = 0;
       this.baked = false;
       return undefined;
     }
     const out: MeshArrays = {
-      positions: this.positions.slice(0, this.vn * 2),
-      offsets: this.off.slice(0, this.vn * 2),
-      colors: new Uint8Array(this.colors.buffer.slice(0, this.vn * 4)),
-      indices: this.idx.slice(0, this.iN),
+      positions: this.positions.slice(0, this.usedVertices * 2),
+      offsets: this.offsets.slice(0, this.usedVertices * 2),
+      colors: new Uint8Array(this.colors.buffer.slice(0, this.usedVertices * 4)),
+      indices: this.indices.slice(0, this.usedIndices),
     };
-    this.vn = 0;
-    this.iN = 0;
+    this.usedVertices = 0;
+    this.usedIndices = 0;
     this.baked = false;
     return out;
   }

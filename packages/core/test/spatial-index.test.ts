@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SpatialIndex } from '../src';
 import type { Rect } from '../src';
+import { random } from './helpers';
 
 describe('SpatialIndex size tiers', () => {
   it('filters by minimum size and keeps everything findable', () => {
@@ -28,11 +29,10 @@ describe('SpatialIndex size tiers', () => {
 
 describe('SpatialIndex static + dynamic', () => {
   it('matches brute force through loads, moves, deletes and compactions', () => {
-    let seed = 5;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const next = random(5);
     const box = () => {
-      const width = rnd() < 0.1 ? rnd() * 5000 : rnd() * 50;
-      return { x: rnd() * 10000, y: rnd() * 10000, width: width, height: rnd() * width };
+      const width = next() < 0.1 ? next() * 5000 : next() * 50;
+      return { x: next() * 10000, y: next() * 10000, width, height: next() * width };
     };
     const truth = new Map<string, Rect>();
     const index = new SpatialIndex();
@@ -42,12 +42,12 @@ describe('SpatialIndex static + dynamic', () => {
     const check = () => {
       for (let round = 0; round < 20; round++) {
         const area = {
-          x: rnd() * 10000,
-          y: rnd() * 10000,
-          width: rnd() * 3000,
-          height: rnd() * 3000,
+          x: next() * 10000,
+          y: next() * 10000,
+          width: next() * 3000,
+          height: next() * 3000,
         };
-        const min = rnd() < 0.5 ? 0 : rnd() * 200;
+        const min = next() < 0.5 ? 0 : next() * 200;
         const want = [...truth]
           .filter(
             ([, bounds]) =>
@@ -67,8 +67,8 @@ describe('SpatialIndex static + dynamic', () => {
     for (let round = 0; round < 4; round++) {
       // Moves and deletes enough to force static rebuilds.
       for (let i = 0; i < 1200; i++) {
-        const id = `a${Math.floor(rnd() * 3000)}`;
-        if (rnd() < 0.5) {
+        const id = `a${Math.floor(next() * 3000)}`;
+        if (next() < 0.5) {
           index.delete(id);
           truth.delete(id);
         } else {
@@ -85,6 +85,21 @@ describe('SpatialIndex static + dynamic', () => {
         expect(got?.width).toBeCloseTo(bounds.width, 6);
       }
     }
+  });
+
+  it('rebuilds a tier with hundreds of thousands of moved entries', () => {
+    const index = new SpatialIndex();
+    const count = 300_000;
+    const boxAt = (i: number): Rect => ({
+      x: i % 1000,
+      y: Math.floor(i / 1000),
+      width: 1,
+      height: 1,
+    });
+    index.load(Array.from({ length: count }, (_, i) => ({ id: `a${i}`, bounds: boxAt(i) })));
+    for (let i = 0; i < count; i++) index.set(`a${i}`, boxAt(i));
+    expect(index.size).toBe(count);
+    expect(index.search({ x: 0.5, y: 0.5, width: 0.1, height: 0.1 })).toEqual(['a0']);
   });
 
   it('keeps the last of duplicate ids in a load', () => {

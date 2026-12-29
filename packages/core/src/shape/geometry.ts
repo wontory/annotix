@@ -11,6 +11,7 @@ import { pointInPolygon } from './polygon';
 
 // ---------- bounds ----------
 
+/** Corners as a flat [x, y, ...] list in image px, clockwise from the top-left before rotation. */
 export function bboxCorners(shape: BBoxShape): number[] {
   const rotation = shape.rotation ?? 0;
   const { x, y, width, height } = shape;
@@ -31,11 +32,13 @@ export function bboxCorners(shape: BBoxShape): number[] {
   return out;
 }
 
+/** Axis-aligned bounds in image px, rotation included. */
 export function bboxBounds(shape: BBoxShape): Rect {
   if (!shape.rotation) return { x: shape.x, y: shape.y, width: shape.width, height: shape.height };
   return rectFromPoints(bboxCorners(shape));
 }
 
+/** Axis-aligned bounds in image px, rotation included. */
 export function ellipseBounds(shape: EllipseShape): Rect {
   const rotation = shape.rotation ?? 0;
   const cos = Math.cos(rotation);
@@ -45,21 +48,23 @@ export function ellipseBounds(shape: EllipseShape): Rect {
   return { x: shape.cx - hw, y: shape.cy - hh, width: hw * 2, height: hh * 2 };
 }
 
+/** Bounds of the outer ring; holes cannot extend it. */
 export function polygonBounds(shape: PolygonShape): Rect {
   return rectFromPoints(shape.rings[0] ?? []);
 }
+
 export function polylineBounds(shape: PolylineShape): Rect {
   return rectFromPoints(shape.points);
 }
+
+/** Bounds of every point, those with visibility 0 included. */
 export function keypointsBounds(shape: KeypointsShape): Rect {
   return rectFromPoints(shape.points);
 }
 
 // ---------- hit tests ----------
 
-/** Point-in-polygon with the Annotix fill rule (nonzero outer ring minus holes). */
-export const pointInRings = pointInPolygon;
-
+/** Squared distance in px² from point (px, py) to the segment a–b. */
 export function distanceToSegmentSq(
   px: number,
   py: number,
@@ -78,6 +83,10 @@ export function distanceToSegmentSq(
   return x * x + y * y;
 }
 
+/**
+ * Squared distance in px² from point (px, py) to a flat [x, y, ...] path. `closed` adds the edge
+ * back to the start. Infinite for an empty path.
+ */
 export function distanceToPolylineSq(
   points: readonly number[],
   px: number,
@@ -107,6 +116,7 @@ export function distanceToPolylineSq(
   return best;
 }
 
+/** Whether an image point lies in the rotated box, grown by `tolerance` image px. */
 export function hitBBox(shape: BBoxShape, px: number, py: number, tolerance: number): boolean {
   const rotation = shape.rotation ?? 0;
   const cx = shape.x + shape.width / 2;
@@ -120,6 +130,7 @@ export function hitBBox(shape: BBoxShape, px: number, py: number, tolerance: num
   );
 }
 
+/** Whether an image point lies in the rotated ellipse, its radii grown by `tolerance` image px. */
 export function hitEllipse(
   shape: EllipseShape,
   px: number,
@@ -136,37 +147,45 @@ export function hitEllipse(
   return (lx * lx) / (rx * rx) + (ly * ly) / (ry * ry) <= 1;
 }
 
+/**
+ * Whether an image point lies in the polygon (Annotix fill rule) or within `tolerance` image px of
+ * any ring, hole edges included.
+ */
 export function hitPolygon(
   shape: PolygonShape,
   px: number,
   py: number,
   tolerance: number,
 ): boolean {
-  if (pointInRings(shape.rings, px, py)) return true;
+  if (pointInPolygon(shape.rings, px, py)) return true;
   if (tolerance <= 0) return false;
-  const t2 = tolerance * tolerance;
-  return shape.rings.some((ring) => distanceToPolylineSq(ring, px, py, true) <= t2);
+  const toleranceSq = tolerance * tolerance;
+  return shape.rings.some((ring) => distanceToPolylineSq(ring, px, py, true) <= toleranceSq);
 }
 
-export const hitPolyline = (
+/** Whether an image point lies within `tolerance` image px of the line. */
+export function hitPolyline(
   shape: PolylineShape,
   px: number,
   py: number,
   tolerance: number,
-): boolean => distanceToPolylineSq(shape.points, px, py) <= tolerance * tolerance;
+): boolean {
+  return distanceToPolylineSq(shape.points, px, py) <= tolerance * tolerance;
+}
 
+/** Whether an image point lies within `tolerance` image px of a point with visibility above 0. */
 export function hitKeypoints(
   shape: KeypointsShape,
   px: number,
   py: number,
   tolerance: number,
 ): boolean {
-  const t2 = tolerance * tolerance;
+  const toleranceSq = tolerance * tolerance;
   for (let i = 0; i + 1 < shape.points.length; i += 2) {
     if ((shape.visibility?.[i / 2] ?? 2) === 0) continue;
     const dx = (shape.points[i] ?? 0) - px;
     const dy = (shape.points[i + 1] ?? 0) - py;
-    if (dx * dx + dy * dy <= t2) return true;
+    if (dx * dx + dy * dy <= toleranceSq) return true;
   }
   return false;
 }
@@ -174,7 +193,7 @@ export function hitKeypoints(
 // ---------- simplification ----------
 
 /**
- * Ramer–Douglas–Peucker on a flat point array. Iterative so huge rings don't blow the stack.
+ * Ramer–Douglas–Peucker on a flat point array. Iterative so huge rings do not blow the stack.
  * Returns the input unchanged if nothing can be removed.
  */
 export function simplifyFlat<T extends readonly number[]>(
@@ -187,13 +206,13 @@ export function simplifyFlat<T extends readonly number[]>(
   const keep = new Uint8Array(pointCount);
   keep[0] = 1;
   keep[pointCount - 1] = 1;
-  const t2 = tolerance * tolerance;
+  const toleranceSq = tolerance * tolerance;
   const stack: number[] = [0, pointCount - 1];
   for (;;) {
     const end = stack.pop();
     const start = stack.pop();
     if (end === undefined || start === undefined) break;
-    let maxD = 0;
+    let maxDistance = 0;
     let index = -1;
     const ax = points[start * 2] ?? 0;
     const ay = points[start * 2 + 1] ?? 0;
@@ -208,12 +227,12 @@ export function simplifyFlat<T extends readonly number[]>(
         bx,
         by,
       );
-      if (distance > maxD) {
-        maxD = distance;
+      if (distance > maxDistance) {
+        maxDistance = distance;
         index = i;
       }
     }
-    if (index !== -1 && maxD > t2) {
+    if (index !== -1 && maxDistance > toleranceSq) {
       keep[index] = 1;
       stack.push(start, index, index, end);
     }
@@ -226,8 +245,9 @@ export function simplifyFlat<T extends readonly number[]>(
   let k = 0;
   for (let i = 0; i < pointCount; i++) {
     if (keep[i]) {
-      out[k++] = points[i * 2] ?? 0;
-      out[k++] = points[i * 2 + 1] ?? 0;
+      out[k] = points[i * 2] ?? 0;
+      out[k + 1] = points[i * 2 + 1] ?? 0;
+      k += 2;
     }
   }
   return out;
@@ -254,9 +274,9 @@ export function dashLine(
     return [path];
   };
   if (off <= 0) return whole();
-  const segs = closed ? count : count - 1;
+  const segmentCount = closed ? count : count - 1;
   let total = 0;
-  for (let i = 0; i < segs; i++) {
+  for (let i = 0; i < segmentCount; i++) {
     const j = (i + 1) % count;
     total += Math.hypot(
       (points[j * 2] ?? 0) - (points[i * 2] ?? 0),
@@ -268,7 +288,7 @@ export function dashLine(
   const out: number[][] = [];
   let position = 0; // position within the pattern
   let current: number[] | null = [points[0] ?? 0, points[1] ?? 0];
-  for (let i = 0; i < segs; i++) {
+  for (let i = 0; i < segmentCount; i++) {
     const j = (i + 1) % count;
     const ax = points[i * 2] ?? 0;
     const ay = points[i * 2 + 1] ?? 0;

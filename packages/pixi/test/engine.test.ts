@@ -45,6 +45,26 @@ describe('Annotix', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it('hits a mask where its annotation shows it', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    const engine = new Annotix(new Application(), { viewport: fakeViewport() });
+    const mask = new MaskData(size);
+    mask.paintCircle(10, 10, 4);
+    engine.addMask('mask', mask, { color: 0xff0000 });
+    expect(engine.hitTestMasks([10, 10])).toEqual([{ id: 'mask', value: 255 }]);
+
+    engine.add({ id: 'a', shape: { type: 'mask', maskId: 'mask', offset: [30, 0] } });
+    expect(engine.hitTestMasks([40, 10])).toEqual([{ id: 'mask', value: 255 }]);
+    expect(engine.hitTestMasks([10, 10])).toEqual([]);
+  });
+
+  it('destroys the viewport when the renderer fails to start', async () => {
+    vi.spyOn(Application.prototype, 'init').mockRejectedValue(new Error('no WebGL'));
+    const viewport = fakeViewport();
+    await expect(createAnnotix({ viewport })).rejects.toThrow('no WebGL');
+    expect(viewport.destroy).toHaveBeenCalledTimes(1);
+  });
+
   it('frees everything when the viewport fails to attach', async () => {
     // jsdom has no WebGL, so the renderer never starts.
     vi.spyOn(Application.prototype, 'init').mockResolvedValue();

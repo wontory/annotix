@@ -43,9 +43,9 @@ export interface EditorOptions {
     state: { hover: boolean; active: boolean },
   ) => boolean | undefined;
   /**
-   * Whether an annotation may be edited at all (e.g. `(a, s) => !s.locked`). Non-editable ones
-   * show no handles and ignore drags, nudges and vertex deletes; they can still be selected.
-   * Re-checked when the target's state changes.
+   * Whether an annotation may be edited at all (e.g. `(annotation, state) => !state.locked`).
+   * Non-editable ones show no handles and ignore drags, nudges and vertex deletes; they can still
+   * be selected. Re-checked when the target's state changes.
    */
   editable?: (annotation: Annotation, state: AnnotationState) => boolean;
   /** Drag the body to move the shape. Default true. */
@@ -81,20 +81,20 @@ interface Drag {
  * Purely optional: it only uses Annotix's public API (events, update, layers).
  */
 export class Editor {
-  private rules: Map<string, EditRule>;
-  private look: HandleLook;
-  private graphics = new Graphics({ label: 'annotix:edit-handles' });
+  private readonly rules: Map<string, EditRule>;
+  private readonly look: HandleLook;
+  private readonly graphics = new Graphics({ label: 'annotix:edit-handles' });
   private target: string | undefined;
   private shown: Annotation | undefined;
   private handles: EditHandle[] = [];
   private hover: EditHandle | undefined;
   private drag: Drag | undefined;
-  private offs: (() => void)[] = [];
+  private readonly cleanups: (() => void)[] = [];
   private enabled = true;
 
   constructor(
     readonly engine: Annotix,
-    private options: EditorOptions = {},
+    private readonly options: EditorOptions = {},
   ) {
     this.rules = new Map(Object.entries(builtinRules));
     for (const [type, rule] of Object.entries(options.rules ?? {})) {
@@ -104,7 +104,7 @@ export class Editor {
     this.look = { size: 9, fill: 0xffffff, stroke: 0x1d6cff, accent: 0x1d6cff, ...options.look };
     engine.layers.screen.addChild(this.graphics);
     const priority = { priority: options.priority ?? 100 };
-    this.offs.push(
+    this.cleanups.push(
       engine.on('pointerdown', (event) => this.onDown(event), priority),
       engine.on('pointermove', (event) => this.onMove(event), priority),
       engine.on('pointerup', (event) => this.onUp(event), priority),
@@ -141,7 +141,7 @@ export class Editor {
   attach(id: string | undefined): void {
     if (this.drag) this.cancel();
     this.target = id;
-    this.hover = undefined;
+    this.setHover(undefined);
     this.redraw();
     this.engine.requestRender();
   }
@@ -202,8 +202,9 @@ export class Editor {
   }
 
   destroy(): void {
-    for (const off of this.offs) off();
-    this.offs = [];
+    for (const cleanup of this.cleanups) cleanup();
+    this.cleanups.length = 0;
+    this.setHover(undefined);
     this.graphics.destroy();
   }
 
@@ -215,6 +216,13 @@ export class Editor {
     return this.rules.get(annotation.shape.type);
   }
 
+  /** The hovered handle and its cursor. Without either, the cursor belongs to someone else. */
+  private setHover(handle: EditHandle | undefined): void {
+    if (!handle && !this.hover) return;
+    this.hover = handle;
+    this.engine.viewport.mountElement.style.cursor = handle?.cursor ?? '';
+  }
+
   private redraw(): void {
     const graphics = this.graphics;
     graphics.clear();
@@ -224,6 +232,7 @@ export class Editor {
     const rule = annotation && this.rule(annotation);
     if (!annotation || !rule || !this.enabled) {
       this.handles = [];
+      this.setHover(undefined);
       return;
     }
     const pixel = this.engine.pixelSize;
@@ -240,13 +249,13 @@ export class Editor {
       const points = frame.flatMap((point) => toScreen(point));
       graphics.poly(points, true).stroke({ color: look.accent, width: 1, alpha: 0.5 });
     }
-    const rot = this.handles.find((handle) => handle.kind === 'rotate');
-    if (rot) {
+    const rotateHandle = this.handles.find((handle) => handle.kind === 'rotate');
+    if (rotateHandle) {
       // Stem from the top-center resize handle to the rotate knob.
       const top = this.handles.find((handle) => handle.id === '0,-1');
       if (top) {
         const [x0, y0] = toScreen(top.point);
-        const [x1, y1] = toScreen(rot.point);
+        const [x1, y1] = toScreen(rotateHandle.point);
         graphics.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: look.accent, width: 1 });
       }
     }
@@ -274,15 +283,15 @@ export class Editor {
   private hitHandle(screen: Point): EditHandle | undefined {
     const reach = this.look.size / 2 + (this.options.hitSlop ?? 4);
     let best: EditHandle | undefined;
-    let bestD = Infinity;
+    let bestDistance = Number.POSITIVE_INFINITY;
     for (const handle of this.handles) {
       const [x, y] = this.engine.imageToScreen(handle.point);
       const distance = Math.hypot(x - screen[0], y - screen[1]);
       // Prefer vertices over insert/resize handles when they overlap.
       const bias = kindOrder(handle.kind) * 0.01;
-      if (distance <= reach && distance + bias < bestD) {
+      if (distance <= reach && distance + bias < bestDistance) {
         best = handle;
-        bestD = distance + bias;
+        bestDistance = distance + bias;
       }
     }
     return best;
@@ -319,8 +328,7 @@ export class Editor {
       if (!this.target || event.original.buttons) return;
       const handle = this.hitHandle(event.screen);
       if (handle?.id !== this.hover?.id) {
-        this.hover = handle;
-        this.engine.viewport.mountElement.style.cursor = handle?.cursor ?? '';
+        this.setHover(handle);
         this.redraw();
         this.engine.requestRender();
       }
@@ -331,7 +339,7 @@ export class Editor {
     event.stopPropagation();
     const rule = this.rule(drag.before);
     if (!rule) return;
-    const pe = event.original;
+    const { shiftKey, altKey } = event.original;
     const snap = (point: Point) =>
       this.options.snap
         ? this.options.snap(point, { annotation: drag.before, handle: drag.handle })
@@ -342,8 +350,8 @@ export class Editor {
         handle: drag.handle,
         start: drag.start,
         current: snap(event.image),
-        shift: pe.shiftKey,
-        alt: pe.altKey,
+        shift: shiftKey,
+        alt: altKey,
         pixel: this.engine.pixelSize,
       };
       shape = rule.drag(drag.before.shape, input);
@@ -351,13 +359,15 @@ export class Editor {
       const current = snap(event.image);
       let dx = current[0] - drag.start[0];
       let dy = current[1] - drag.start[1];
-      if (pe.shiftKey) {
+      if (shiftKey) {
         // Axis lock.
         if (Math.abs(dx) > Math.abs(dy)) dy = 0;
         else dx = 0;
       }
       shape = rule.translate(drag.before.shape, dx, dy);
-    } else return;
+    } else {
+      return;
+    }
     const previous = this.engine.get(drag.before.id) ?? drag.before;
     let next: Annotation | undefined = { ...drag.before, shape };
     if (this.options.constrain)
@@ -412,7 +422,7 @@ export class Editor {
       action: 'remove',
       handle,
     });
-    this.hover = undefined;
+    this.setHover(undefined);
     this.redraw();
     return true;
   }
@@ -439,7 +449,7 @@ function declutter(
 ): EditHandle[] {
   const ranked = handles
     .map((handle, i) => ({
-      handle: handle,
+      handle,
       i,
       screen: toScreen(handle.point),
       rank: kindOrder(handle.kind) * 2 + (isEdge(handle) ? 1 : 0),
@@ -453,10 +463,13 @@ function declutter(
   const near = (point: Point) => {
     const cx = Math.floor(point[0] / min);
     const cy = Math.floor(point[1] / min);
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++)
-        for (const other of grid.get(`${cx + dx},${cy + dy}`) ?? [])
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (const other of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
           if (Math.hypot(other[0] - point[0], other[1] - point[1]) < min) return true;
+        }
+      }
+    }
     return false;
   };
   for (const candidate of ranked) {
@@ -521,6 +534,6 @@ function drawBuiltinHandle(
 }
 
 /** Adds transform handles to an engine. Call `destroy()` when done. */
-export function createEditor(engine: Annotix, options?: EditorOptions): Editor {
+export function createEditor(engine: Annotix, options: EditorOptions = {}): Editor {
   return new Editor(engine, options);
 }

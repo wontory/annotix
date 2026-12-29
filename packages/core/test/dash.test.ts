@@ -15,7 +15,7 @@ const length = (points: number[]) => {
 describe('dashLine', () => {
   it('cuts a straight line into on/off pieces', () => {
     const dashes = dashLine([0, 0, 100, 0], false, 10, 5);
-    expect(dashes.length).toBe(7); // 0-10, 15-25, ..., 90-100
+    expect(dashes).toHaveLength(7); // 0-10, 15-25, ..., 90-100
     expect(dashes[0]).toEqual([0, 0, 10, 0]);
     expect(dashes[1]).toEqual([15, 0, 25, 0]);
     expect(dashes[6]).toEqual([90, 0, 100, 0]);
@@ -24,7 +24,7 @@ describe('dashLine', () => {
   it('carries the pattern around corners and closes rings', () => {
     // 40 x 40 square, perimeter 160; dashes of 30 with gaps of 10 tile it exactly.
     const dashes = dashLine([0, 0, 40, 0, 40, 40, 0, 40], true, 30, 10);
-    expect(dashes.length).toBe(4);
+    expect(dashes).toHaveLength(4);
     expect(dashes[0]).toEqual([0, 0, 30, 0]);
     // The second dash starts right at the first corner, on the next side.
     expect(dashes[1]).toEqual([40, 0, 40, 30]);

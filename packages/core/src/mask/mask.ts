@@ -2,7 +2,7 @@ import { AnnotixError } from '../errors';
 import { polygonRowSpans } from '../shape/polygon';
 import type { Rect, Size } from '../types';
 import { unionRect } from '../utils/rect';
-import { rleDecode, rleEncode, rleValueAt, runEnd } from './rle';
+import { rleDecode, rleEncode, rleValueAt, runEnd, wordView } from './rle';
 
 /** Dirty region inside one tile, in tile-local pixels. max is exclusive. */
 export interface TileDirty {
@@ -62,13 +62,19 @@ interface Entry {
   /** Every pixel has this value (>= 0), or -1. */
   fill: number;
   lastUse: number;
-  /** Compression didn't pay off; keep raw until modified. */
+  /** Compression did not pay off; keep raw until modified. */
   incompressible: boolean;
 }
 
 const NO_RLE = new Uint8Array(0);
 
 const now = () => globalThis.performance?.now() ?? Date.now();
+
+/** What a tile held before a move: one value, or RLE bytes when `fill` is -1. */
+interface TileSource {
+  fill: number;
+  rle: Uint8Array;
+}
 
 interface SpanRows {
   /** First image row. */
@@ -117,19 +123,22 @@ export class MaskData {
   readonly height: number;
   readonly columns: number;
   readonly rows: number;
-  private tiles = new Map<number, Entry>();
-  private listeners = new Set<(dirty: TileDirty[]) => void>();
-  private pending = new Map<number, { -readonly [K in keyof TileDirty]: TileDirty[K] }>();
+  private readonly tiles = new Map<number, Entry>();
+  private readonly listeners = new Set<(dirty: TileDirty[]) => void>();
+  private readonly pending = new Map<number, { -readonly [K in keyof TileDirty]: TileDirty[K] }>();
   private recording: Map<number, Uint8Array | undefined> | null = null;
   private batchDepth = 0;
   private rawBytes = 0;
-  private maxRawBytes: number;
-  private scratch: Uint8Array;
+  private readonly maxRawBytes: number;
+  private readonly scratch: Uint8Array;
   /** Painted-pixel bounds per tile (null = tile is all zero), filled lazily. */
-  private contentCache = new Map<number, Rect | null>();
-  private countCache = new Map<number, number>();
+  private readonly contentCache = new Map<number, Rect | null>();
+  private readonly countCache = new Map<number, number>();
   /** Tile thumbnails, with the tile rows [min, max) changed since they were made. */
-  private thumbCache = new Map<number, { values: Uint8Array; dirty: [number, number] | null }>();
+  private readonly thumbCache = new Map<
+    number,
+    { values: Uint8Array; dirty: [number, number] | null }
+  >();
   private areaCache: number | undefined;
   /** Union of all tiles' content; undefined = stale. */
   private boundsCache: Rect | null | undefined = null;
@@ -190,7 +199,7 @@ export class MaskData {
     return entry && entry.fill >= 0 ? entry.fill : undefined;
   }
 
-  /** Mask value at an image pixel (0 if empty). Cheap; doesn't decompress. */
+  /** Mask value at an image pixel (0 if empty). Cheap: nothing is decompressed. */
   getValue(x: number, y: number): number {
     const px = Math.floor(x);
     const py = Math.floor(y);
@@ -278,10 +287,10 @@ export class MaskData {
    */
   getBounds(): Rect | undefined {
     if (this.boundsCache !== undefined) return this.boundsCache ?? undefined;
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
+    let x0 = Number.POSITIVE_INFINITY;
+    let y0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    let y1 = Number.NEGATIVE_INFINITY;
     for (const k of this.tiles.keys()) {
       const rect = this.tileContent(k);
       if (!rect) continue;
@@ -306,13 +315,12 @@ export class MaskData {
       if (count === undefined) {
         const tx = k % this.columns;
         const ty = Math.floor(k / this.columns);
+        const { width, height } = this.tileBounds(tx, ty);
         const fill = this.tileFill(tx, ty);
-        if (fill !== undefined) {
-          const bounds = this.tileBounds(tx, ty);
-          count = fill > 0 ? bounds.width * bounds.height : 0;
-        } else {
+        if (fill !== undefined) count = fill > 0 ? width * height : 0;
+        else {
           const data = this.readTile(tx, ty);
-          count = data ? countNonZero(data, 0, data.length) : 0;
+          count = data ? countTilePixels(data, this.tileSize, width, height) : 0;
         }
         this.countCache.set(k, count);
       }
@@ -410,9 +418,10 @@ export class MaskData {
     return box;
   }
 
-  onChange(fn: (dirty: TileDirty[]) => void): () => void {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
+  /** Calls `listener` with the changed regions after every change. Returns a function that stops it. */
+  onChange(listener: (dirty: TileDirty[]) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   /** Groups several paint calls into one change notification. */
@@ -469,8 +478,7 @@ export class MaskData {
     if (!ox && !oy) return;
     const tileSize = this.tileSize;
     // Snapshot sources first: the destination overwrites them.
-    type Src = { fill: number; rle: Uint8Array };
-    const sources = new Map<number, Src>();
+    const sources = new Map<number, TileSource>();
     for (const [k, entry] of this.tiles)
       sources.set(
         k,
@@ -486,7 +494,7 @@ export class MaskData {
         let ty = Math.floor(y0 / tileSize);
         ty <= Math.floor((y0 + tileSize - 1) / tileSize);
         ty++
-      )
+      ) {
         for (
           let tx = Math.floor(x0 / tileSize);
           tx <= Math.floor((x0 + tileSize - 1) / tileSize);
@@ -494,6 +502,7 @@ export class MaskData {
         )
           if (tx >= 0 && ty >= 0 && tx < this.columns && ty < this.rows)
             dest.add(ty * this.columns + tx);
+      }
     }
     const decoded = new Uint8Array(tileSize * tileSize);
     this.batch(() => {
@@ -509,7 +518,7 @@ export class MaskData {
         const validW = Math.min(tileSize, this.width - tx * tileSize);
         const validH = Math.min(tileSize, this.height - ty * tileSize);
         const pieces: {
-          source: Src | undefined;
+          source: TileSource | undefined;
           x: number;
           y: number;
           width: number;
@@ -521,7 +530,7 @@ export class MaskData {
           let sty = Math.floor(sy0 / tileSize);
           sty <= Math.floor((sy0 + tileSize - 1) / tileSize);
           sty++
-        )
+        ) {
           for (
             let stx = Math.floor(sx0 / tileSize);
             stx <= Math.floor((sx0 + tileSize - 1) / tileSize);
@@ -543,16 +552,17 @@ export class MaskData {
               sy: ay - sty * tileSize,
             });
           }
+        }
         // Whole (valid) tile covered by one uniform value → keep it uniform.
         const full = validW === tileSize && validH === tileSize;
-        const v0 = pieces[0]?.source?.fill ?? (pieces[0]?.source ? -1 : 0);
+        const uniform = pieces[0]?.source?.fill ?? (pieces[0]?.source ? -1 : 0);
         if (
           full &&
-          v0 >= 0 &&
-          pieces.every((piece) => (piece.source ? piece.source.fill : 0) === v0)
+          uniform >= 0 &&
+          pieces.every((piece) => (piece.source ? piece.source.fill : 0) === uniform)
         ) {
-          if (v0 === 0) this.setTile(tx, ty, undefined);
-          else this.setUniform(tx, ty, v0);
+          if (uniform === 0) this.setTile(tx, ty, undefined);
+          else this.setUniform(tx, ty, uniform);
           continue;
         }
         const out = new Uint8Array(tileSize * tileSize);
@@ -594,7 +604,7 @@ export class MaskData {
   /**
    * Compresses decompressed tiles not used for `idleMs` (default 2000). The renderer calls
    * this periodically; call it yourself after big programmatic edits if you like.
-   * `budgetMs` stops early (after at least one tile) so a frame isn't held up; returns
+   * `budgetMs` stops early (after at least one tile) so a frame is not held up; returns
    * whether idle tiles are left.
    */
   compact(idleMs = 2000, budgetMs = Number.POSITIVE_INFINITY): boolean {
@@ -633,23 +643,22 @@ export class MaskData {
   paintCircle(cx: number, cy: number, radius: number, value = 255): void {
     const bounds = this.boundsCache;
     const area = this.areaCache;
-    const r2c = radius * radius;
+    const radiusSq = radius * radius;
     const covered = this.fillCoveredTiles(
       cx - radius,
       cy - radius,
       cx + radius,
       cy + radius,
-      (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r2c,
+      (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= radiusSq,
       value,
     );
     const y0 = Math.max(0, Math.floor(cy - radius));
     const y1 = Math.min(this.height - 1, Math.ceil(cy + radius));
-    const r2 = radius * radius;
     const rows = spanRows(y0, y1);
     for (let y = y0; y <= y1; y++) {
       const dy = y + 0.5 - cy;
-      if (dy * dy > r2) continue;
-      const half = Math.sqrt(r2 - dy * dy);
+      if (dy * dy > radiusSq) continue;
+      const half = Math.sqrt(radiusSq - dy * dy);
       rows.lo[y - y0] = Math.ceil(cx - half - 0.5);
       rows.hi[y - y0] = Math.floor(cx + half - 0.5) + 1;
     }
@@ -684,7 +693,7 @@ export class MaskData {
     const continued = options.continued === true;
     const bounds = this.boundsCache;
     const area = this.areaCache;
-    const r2s = radius * radius;
+    const radiusSq = radius * radius;
     const covered = this.fillCoveredTiles(
       Math.min(x0, x1) - radius,
       Math.min(y0, y1) - radius,
@@ -695,7 +704,7 @@ export class MaskData {
           0,
           Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (length * length)),
         );
-        return (x - x0 - position * dx) ** 2 + (y - y0 - position * dy) ** 2 <= r2s;
+        return (x - x0 - position * dx) ** 2 + (y - y0 - position * dy) ** 2 <= radiusSq;
       },
       value,
     );
@@ -704,7 +713,6 @@ export class MaskData {
     const quad = [x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny];
     const top = Math.max(0, Math.floor(Math.min(y0, y1) - radius));
     const bottom = Math.min(this.height - 1, Math.ceil(Math.max(y0, y1) + radius));
-    const r2 = radius * radius;
     const rows = spanRows(top, bottom);
     for (let y = top; y <= bottom; y++) {
       const py = y + 0.5;
@@ -715,8 +723,8 @@ export class MaskData {
         [x1, y1],
       ] as const) {
         const distance = py - cy;
-        if (distance * distance <= r2) {
-          const half = Math.sqrt(r2 - distance * distance);
+        if (distance * distance <= radiusSq) {
+          const half = Math.sqrt(radiusSq - distance * distance);
           lo = Math.min(lo, cx - half);
           hi = Math.max(hi, cx + half);
         }
@@ -739,13 +747,13 @@ export class MaskData {
       const i = y - top;
       // Minus the start cap's span, computed exactly as the cap that painted it.
       const d0 = py - y0;
-      if (continued && d0 * d0 <= r2) {
-        const half = Math.sqrt(r2 - d0 * d0);
-        const ca = Math.ceil(x0 - half - 0.5);
-        const middle = Math.floor(x0 + half - 0.5) + 1;
+      if (continued && d0 * d0 <= radiusSq) {
+        const half = Math.sqrt(radiusSq - d0 * d0);
+        const capStart = Math.ceil(x0 - half - 0.5);
+        const capEnd = Math.floor(x0 + half - 0.5) + 1;
         rows.lo[i] = a;
-        rows.hi[i] = Math.min(b, ca);
-        rows.lo2[i] = Math.max(a, middle);
+        rows.hi[i] = Math.min(b, capStart);
+        rows.lo2[i] = Math.max(a, capEnd);
         rows.hi2[i] = b;
       } else {
         rows.lo[i] = a;
@@ -808,8 +816,8 @@ export class MaskData {
   }
 
   /**
-   * Copy the pixels of an image rect into a row-major buffer of `width × height` bytes
-   * (outside the mask reads 0). For exports and model inputs; tiles aren't kept decompressed.
+   * Copies the pixels of an image rect into a row-major buffer of `width × height` bytes
+   * (outside the mask reads 0). For exports and model inputs; tiles are not kept decompressed.
    */
   readRegion(rect: Rect, out?: Uint8Array): Uint8Array {
     const x0 = Math.floor(rect.x);
@@ -824,7 +832,7 @@ export class MaskData {
     const cx1 = Math.min(this.width, x0 + width);
     const cy1 = Math.min(this.height, y0 + height);
     if (cx1 <= cx0 || cy1 <= cy0) return buffer;
-    for (let ty = Math.floor(cy0 / tileSize); ty <= Math.floor((cy1 - 1) / tileSize); ty++)
+    for (let ty = Math.floor(cy0 / tileSize); ty <= Math.floor((cy1 - 1) / tileSize); ty++) {
       for (let tx = Math.floor(cx0 / tileSize); tx <= Math.floor((cx1 - 1) / tileSize); tx++) {
         if (!this.hasTile(tx, ty)) continue;
         const ax = Math.max(cx0, tx * tileSize);
@@ -844,11 +852,12 @@ export class MaskData {
           buffer.set(data.subarray(source + ax, source + bx), (y - y0) * width + ax - x0);
         }
       }
+    }
     return buffer;
   }
 
   /**
-   * Write a row-major `width × height` buffer into an image rect (clipped to the mask), e.g. a
+   * Writes a row-major `width × height` buffer into an image rect (clipped to the mask), e.g. a
    * model's output or an imported mask. Equal runs are written as spans, so large flat areas
    * stay cheap. `skipZero` paints only the non-zero pixels (merge instead of replace).
    * Recorded like any paint (undoable with `record()`).
@@ -884,8 +893,8 @@ export class MaskData {
   private paintRows(rows: SpanRows, value: number, bounds: Rect | null | undefined): number {
     const { top, lo, hi, lo2, hi2 } = rows;
     const rowCount = lo.length;
-    let x0 = Infinity;
-    let x1 = -Infinity;
+    let x0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
     let y0 = -1;
     let y1 = -1;
     for (const [lower, upper] of [
@@ -908,8 +917,8 @@ export class MaskData {
     const tileSize = this.tileSize;
     let delta = 0;
     for (let ty = Math.floor(y0 / tileSize); ty <= Math.floor((y1 - 1) / tileSize); ty++) {
-      const rFrom = Math.max(y0, ty * tileSize);
-      const rTo = Math.min(y1, (ty + 1) * tileSize);
+      const rowFrom = Math.max(y0, ty * tileSize);
+      const rowTo = Math.min(y1, (ty + 1) * tileSize);
       if (ty !== this.band) {
         this.band = ty;
         this.enforceBudget(ty);
@@ -919,15 +928,15 @@ export class MaskData {
         const entry = this.tiles.get(k);
         if (!entry && value === 0) continue;
         if (entry && entry.fill === value) continue;
-        const ta = tx * tileSize;
-        const tb = ta + tileSize;
+        const tileLeft = tx * tileSize;
+        const tileRight = tileLeft + tileSize;
         let tile: Uint8Array | null = null;
-        let words: Uint32Array | null | undefined;
+        let words: Uint32Array | undefined;
         // Painting 255 only raises pixels: keep an up-to-date thumbnail current in place.
-        const tn = this.thumbSize;
+        const thumbSize = this.thumbSize;
         let thumb = value === 255 ? this.thumbCache.get(k) : undefined;
         let keepThumb = thumb !== undefined && !thumb.dirty;
-        const tf = tileSize / tn;
+        const thumbFactor = tileSize / thumbSize;
         // Painted pixels in the tile, kept current span by span (NaN: unknown, recount later).
         let count = entry ? (this.countCache.get(k) ?? Number.NaN) : 0;
         const before = count;
@@ -935,10 +944,10 @@ export class MaskData {
         let maxX = 0;
         let minY = tileSize;
         let maxY = 0;
-        for (let y = rFrom; y < rTo; y++) {
+        for (let y = rowFrom; y < rowTo; y++) {
           for (let part = 0; part < 2; part++) {
-            const a = Math.max((part ? lo2 : lo)[y - top] ?? 0, ta);
-            const b = Math.min((part ? hi2 : hi)[y - top] ?? 0, tb);
+            const a = Math.max((part ? lo2 : lo)[y - top] ?? 0, tileLeft);
+            const b = Math.min((part ? hi2 : hi)[y - top] ?? 0, tileRight);
             if (a >= b) continue;
             if (!tile) {
               this.recordBefore(k);
@@ -954,7 +963,7 @@ export class MaskData {
                 this.rawBytes += tile.length;
                 if (value === 255) {
                   // A new tile starts empty, so does its thumbnail.
-                  thumb = { values: new Uint8Array(tn * tn), dirty: null };
+                  thumb = { values: new Uint8Array(thumbSize * thumbSize), dirty: null };
                   this.thumbCache.set(k, thumb);
                   keepThumb = true;
                 }
@@ -964,24 +973,24 @@ export class MaskData {
               }
             }
             const ly = y - ty * tileSize;
-            const from = ly * tileSize + a - ta;
-            const to = ly * tileSize + b - ta;
+            const from = ly * tileSize + a - tileLeft;
+            const to = ly * tileSize + b - tileLeft;
             if (!Number.isNaN(count)) {
-              if (words === undefined) words = wordView(tile);
+              words ??= wordView(tile);
               count += (value !== 0 ? to - from : 0) - countNonZero(tile, from, to, words);
             }
             tile.fill(value, from, to);
             if (keepThumb && thumb) {
               const { values: texels } = thumb;
-              const row = Math.floor(ly / tf) * tn;
+              const row = Math.floor(ly / thumbFactor) * thumbSize;
               texels.fill(
                 255,
-                row + Math.floor((a - ta) / tf),
-                row + Math.floor((b - ta - 1) / tf) + 1,
+                row + Math.floor((a - tileLeft) / thumbFactor),
+                row + Math.floor((b - tileLeft - 1) / thumbFactor) + 1,
               );
             }
-            if (a - ta < minX) minX = a - ta;
-            if (b - ta > maxX) maxX = b - ta;
+            if (a - tileLeft < minX) minX = a - tileLeft;
+            if (b - tileLeft > maxX) maxX = b - tileLeft;
             if (ly < minY) minY = ly;
             maxY = ly + 1;
           }
@@ -1051,7 +1060,7 @@ export class MaskData {
 
   /**
    * Sets a whole tile to one value without allocating pixels. Returns the change in painted
-   * pixels, NaN if the tile's old count wasn't known.
+   * pixels, NaN if the tile's old count was not known.
    */
   private setUniform(tx: number, ty: number, value: number): number {
     const k = this.key(tx, ty);
@@ -1109,10 +1118,10 @@ export class MaskData {
         tile = this.hot(k);
         entry.incompressible = false;
       }
-      const la = Math.max(a, tx * tileSize) - tx * tileSize;
-      const lb = Math.min(b, (tx + 1) * tileSize) - tx * tileSize;
-      tile.fill(value, ly * tileSize + la, ly * tileSize + lb);
-      this.markDirty(tx, ty, la, ly, lb, ly + 1);
+      const fromX = Math.max(a, tx * tileSize) - tx * tileSize;
+      const toX = Math.min(b, (tx + 1) * tileSize) - tx * tileSize;
+      tile.fill(value, ly * tileSize + fromX, ly * tileSize + toX);
+      this.markDirty(tx, ty, fromX, ly, toX, ly + 1);
     }
   }
 
@@ -1157,8 +1166,8 @@ export class MaskData {
   }
 
   /**
-   * Compress least recently used raw tiles until under budget. Tiles in row `protectRow`
-   * (the one being painted) and `keep` are left alone so a large fill doesn't thrash.
+   * Compresses least recently used raw tiles until under budget. Tiles in row `protectRow`
+   * (the one being painted) and `keep` are left alone so a large fill does not thrash.
    */
   private enforceBudget(protectRow = -1, keep = -1): void {
     if (this.rawBytes <= this.maxRawBytes) return;
@@ -1235,15 +1244,23 @@ export class MaskData {
     if (this.pending.size === 0) return;
     const dirty = [...this.pending.values()];
     this.pending.clear();
-    for (const fn of this.listeners) fn(dirty);
+    for (const listener of this.listeners) listener(dirty);
   }
 }
 
-/** The bytes as 32-bit words, null when they don't start on a word boundary. */
-function wordView(data: Uint8Array): Uint32Array | null {
-  return data.byteOffset % 4 === 0
-    ? new Uint32Array(data.buffer, data.byteOffset, data.length >> 2)
-    : null;
+/** Non-zero pixels of a tile inside the image: the padding of an edge tile does not count. */
+function countTilePixels(
+  data: Uint8Array,
+  tileSize: number,
+  width: number,
+  height: number,
+): number {
+  if (width === tileSize) return countNonZero(data, 0, height * tileSize);
+  const words = wordView(data);
+  let count = 0;
+  for (let y = 0; y < height; y++)
+    count += countNonZero(data, y * tileSize, y * tileSize + width, words);
+  return count;
 }
 
 /** Non-zero bytes in [from, to), 4 at a time (mask runs are mostly 0 or 255). */
@@ -1251,7 +1268,7 @@ function countNonZero(
   data: Uint8Array,
   from: number,
   to: number,
-  words: Uint32Array | null = wordView(data),
+  words: Uint32Array | undefined = wordView(data),
 ): number {
   let count = 0;
   let i = from;
@@ -1285,7 +1302,7 @@ export function downsampleTile(
   tileSize: number,
   factor: number,
   out?: Uint8Array,
-  /** Only these output rows [from, to) (the rest of `out` is left as is). Default: all. */
+  /** Only these output rows [from, to) (the rest of `out` is left as is). Default all. */
   rows?: readonly [number, number],
 ): Uint8Array {
   const size = Math.floor(tileSize / factor);
@@ -1295,14 +1312,14 @@ export function downsampleTile(
   // finish the block (255).
   if (factor % 4 === 0 && tileSize % 4 === 0 && tile.byteOffset % 4 === 0) {
     const words = new Uint32Array(tile.buffer, tile.byteOffset, tile.length >> 2);
-    const wf = factor >> 2;
-    const wts = tileSize >> 2;
+    const blockWords = factor >> 2;
+    const rowWords = tileSize >> 2;
     for (let oy = Math.max(0, from); oy < Math.min(size, to); oy++) {
       for (let ox = 0; ox < size; ox++) {
         let max = 0;
         block: for (let y = oy * factor; y < (oy + 1) * factor; y++) {
-          const row = y * wts + ox * wf;
-          for (let i = row; i < row + wf; i++) {
+          const row = y * rowWords + ox * blockWords;
+          for (let i = row; i < row + blockWords; i++) {
             const word = words[i] ?? 0;
             if (word === 0) continue;
             if (word === 0xffffffff) {

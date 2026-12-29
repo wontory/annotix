@@ -21,7 +21,7 @@ export interface EditHandle {
   readonly cursor?: string;
   /**
    * Built-in vertex look variants: `'faded'` (half-transparent, e.g. an occluded keypoint) or
-   * `'hollow'` (outline only, e.g. a keypoint not labeled). Default: solid.
+   * `'hollow'` (outline only, e.g. a keypoint not labeled). Default solid.
    */
   readonly look?: 'faded' | 'hollow';
 }
@@ -52,7 +52,7 @@ export interface EditRule<S extends Shape = any> {
   translate?(shape: S, dx: number, dy: number): S;
   /** Delete a handle (Alt+click or double-click), e.g. a vertex. Return undefined to refuse. */
   remove?(shape: S, handle: EditHandle): S | undefined;
-  /** Outline drawn while editing (image px, closed). Default: none. */
+  /** Outline drawn while editing (image px, closed). Default none. */
   frame?(shape: S): Point[];
 }
 
@@ -91,9 +91,9 @@ function toLocal(frame: Frame, point: Point): [number, number] {
 
 function frameHandles(frame: Frame, pixel: number, rotatable: boolean): EditHandle[] {
   const out: EditHandle[] = [];
-  for (const sy of [-1, 0, 1])
+  for (const sy of [-1, 0, 1]) {
     for (const sx of [-1, 0, 1]) {
-      if (!sx && !sy) continue;
+      if (sx === 0 && sy === 0) continue;
       out.push({
         id: `${sx},${sy}`,
         kind: 'resize',
@@ -101,6 +101,7 @@ function frameHandles(frame: Frame, pixel: number, rotatable: boolean): EditHand
         cursor: resizeCursor(sx, sy, frame.rotation),
       });
     }
+  }
   if (rotatable)
     out.push({
       id: 'rotate',
@@ -206,12 +207,19 @@ export const ellipseRule: EditRule<EllipseShape> = {
 const moveFlat = (points: readonly number[], dx: number, dy: number) =>
   points.map((value, i) => (i % 2 === 0 ? value + dx : value + dy));
 
-function flatBounds(lists: readonly (readonly number[])[]) {
-  let x0 = Infinity;
-  let y0 = Infinity;
-  let x1 = -Infinity;
-  let y1 = -Infinity;
-  for (const points of lists)
+interface FlatBounds {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+function flatBounds(lists: readonly (readonly number[])[]): FlatBounds {
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const points of lists) {
     for (let i = 0; i + 1 < points.length; i += 2) {
       const x = points[i] ?? 0;
       const y = points[i + 1] ?? 0;
@@ -220,6 +228,7 @@ function flatBounds(lists: readonly (readonly number[])[]) {
       if (y < y0) y0 = y;
       if (y > y1) y1 = y;
     }
+  }
   return { x0, y0, x1, y1 };
 }
 
@@ -275,18 +284,18 @@ function vertexHandles(
   pixel: number,
 ): EditHandle[] {
   const out: EditHandle[] = [];
-  lists.forEach((points, ri) => {
+  lists.forEach((points, ringIndex) => {
     const count = points.length / 2;
     for (let i = 0; i < count; i++)
       out.push({
-        id: `v:${ri}:${i}`,
+        id: `v:${ringIndex}:${i}`,
         kind: 'vertex',
         point: [points[i * 2] ?? 0, points[i * 2 + 1] ?? 0],
         cursor: 'move',
       });
     if (!insert) return;
-    const segs = closed ? count : count - 1;
-    for (let i = 0; i < segs; i++) {
+    const segmentCount = closed ? count : count - 1;
+    for (let i = 0; i < segmentCount; i++) {
       const j = (i + 1) % count;
       const ax = points[i * 2] ?? 0;
       const ay = points[i * 2 + 1] ?? 0;
@@ -295,7 +304,7 @@ function vertexHandles(
       // Only offer a midpoint when the segment is long enough on screen to grab it.
       if (Math.hypot(bx - ax, by - ay) < 24 * pixel) continue;
       out.push({
-        id: `m:${ri}:${i}`,
+        id: `m:${ringIndex}:${i}`,
         kind: 'insert',
         point: [(ax + bx) / 2, (ay + by) / 2],
         cursor: 'copy',
@@ -306,16 +315,18 @@ function vertexHandles(
 }
 
 function dragVertexLists(lists: readonly (readonly number[])[], input: DragInput): number[][] {
-  const [kind, ris, is] = input.handle.id.split(':');
-  const ri = Number(ris);
-  const i = Number(is);
+  const [kind, ringPart, pointPart] = input.handle.id.split(':');
+  const ringIndex = Number(ringPart);
+  const i = Number(pointPart);
   return lists.map((points, index) => {
-    if (index !== ri) return points.slice();
+    if (index !== ringIndex) return points.slice();
     const out = points.slice();
     if (kind === 'v') {
       out[i * 2] = input.current[0];
       out[i * 2 + 1] = input.current[1];
-    } else out.splice((i + 1) * 2, 0, input.current[0], input.current[1]);
+    } else {
+      out.splice((i + 1) * 2, 0, input.current[0], input.current[1]);
+    }
     return out;
   });
 }
@@ -332,14 +343,14 @@ function removeVertex(
   handle: EditHandle,
   min: number,
 ): number[][] | undefined {
-  const [kind, ris, is] = handle.id.split(':');
+  const [kind, ringPart, pointPart] = handle.id.split(':');
   if (kind !== 'v') return undefined;
-  const ri = Number(ris);
-  const i = Number(is);
-  const ring = lists[ri];
+  const ringIndex = Number(ringPart);
+  const i = Number(pointPart);
+  const ring = lists[ringIndex];
   if (!ring || ring.length / 2 <= min) return undefined;
   return lists.map((points, index) =>
-    index === ri ? points.filter((_, k) => k >> 1 !== i) : points.slice(),
+    index === ringIndex ? points.filter((_, k) => k >> 1 !== i) : points.slice(),
   );
 }
 

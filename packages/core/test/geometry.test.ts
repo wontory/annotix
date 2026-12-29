@@ -15,6 +15,7 @@ describe('geometry', () => {
     expect(hitBBox(box, 50, 40, 0)).toBe(true);
     expect(hitBBox(box, 95, 5, 0)).toBe(false);
   });
+
   it('excludes polygon holes', () => {
     const polygon = {
       type: 'polygon' as const,
@@ -26,7 +27,8 @@ describe('geometry', () => {
     expect(hitPolygon(polygon, 2, 2, 0)).toBe(true);
     expect(hitPolygon(polygon, 5, 5, 0)).toBe(false);
   });
-  it('bounds of a rotated ellipse', () => {
+
+  it('computes the bounds of a rotated ellipse', () => {
     const bounds = ellipseBounds({
       type: 'ellipse',
       cx: 0,
@@ -38,6 +40,7 @@ describe('geometry', () => {
     expect(bounds.width).toBeCloseTo(4);
     expect(bounds.height).toBeCloseTo(20);
   });
+
   it('simplifies collinear points', () => {
     expect(simplifyFlat([0, 0, 1, 0, 2, 0, 3, 0], 0.1)).toEqual([0, 0, 3, 0]);
   });

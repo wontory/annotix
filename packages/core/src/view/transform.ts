@@ -1,5 +1,6 @@
 import type { Point, Rect, Size, ViewTransform } from '../types';
 
+/** Maps an image point (image px) to CSS px of the viewport element. */
 export function imageToScreen(transform: ViewTransform, x: number, y: number): Point {
   const cos = Math.cos(transform.rotation);
   const sin = Math.sin(transform.rotation);
@@ -8,6 +9,7 @@ export function imageToScreen(transform: ViewTransform, x: number, y: number): P
   return [sx * cos - sy * sin + transform.x, sx * sin + sy * cos + transform.y];
 }
 
+/** Maps a point in CSS px of the viewport element to image px. The inverse of `imageToScreen`. */
 export function screenToImage(transform: ViewTransform, x: number, y: number): Point {
   const cos = Math.cos(-transform.rotation);
   const sin = Math.sin(-transform.rotation);
@@ -38,6 +40,7 @@ export function visibleImageBounds(transform: ViewTransform, size: Size): Rect {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+/** Whether two transforms are exactly equal; a missing `flipped` counts as false. */
 export function transformsEqual(a: ViewTransform, b: ViewTransform): boolean {
   return (
     a.x === b.x &&

@@ -89,7 +89,7 @@ export interface DecoratorSpec<V> {
   update?(view: V, annotation: Annotation, state: AnnotationState, ctx: DecoratorContext): void;
   /** Also call `update` whenever the zoom changes (e.g. the text shows the on-screen size). Default false. */
   updateOnZoom?: boolean;
-  /** Called when a view is dropped for good. Default: `view.destroy()` / `element.remove()`. */
+  /** Called when a view is dropped for good. Default `view.destroy()` / `element.remove()`. */
   destroy?(view: V): void;
 }
 
@@ -128,7 +128,7 @@ class Decorator {
   private lastSelect = 0;
   private selectDirty = true;
   /** Ids whose eligibility may have changed; re-checked one by one instead of a full reselect. */
-  private pendingIds = new Set<string>();
+  private readonly pendingIds = new Set<string>();
   private lastScale = Number.NaN;
   private lastRotation = Number.NaN;
   /** Overlaps may have changed (views added, removed, resized, zoom/rotation, keepInView). */
@@ -137,10 +137,10 @@ class Decorator {
 
   constructor(
     readonly spec: DecoratorSpec<View> & { kind: 'pixi' | 'html' },
-    private layer: AnnotationLayer,
-    private pixiScreen: Container,
-    private pixiImage: Container,
-    private htmlRoot: HTMLElement,
+    private readonly layer: AnnotationLayer,
+    private readonly pixiScreen: Container,
+    private readonly pixiImage: Container,
+    private readonly htmlRoot: HTMLElement,
   ) {}
 
   get isPixi(): boolean {
@@ -181,7 +181,7 @@ class Decorator {
       this.selectDirty = false;
       this.pendingIds.clear();
     }
-    if (this.pendingIds.size) this.recheck(transform, visible);
+    if (this.pendingIds.size > 0) this.recheck(transform, visible);
     const wantedSet = new Set(this.wanted);
 
     // 2. Drop views that are no longer wanted.
@@ -256,21 +256,23 @@ class Decorator {
         this.declutter(transform);
         this.declutterDirty = false;
         this.lastDeclutter = now;
-      } else more = true;
+      } else {
+        more = true;
+      }
     }
     return more;
   }
 
   /** Greedy: show views in priority order, skip any that hits one already shown (grid buckets). */
   private declutter(transform: ViewTransform): void {
-    const opt = typeof this.spec.avoidOverlap === 'object' ? this.spec.avoidOverlap : {};
-    const pad = opt.padding ?? 2;
+    const options = typeof this.spec.avoidOverlap === 'object' ? this.spec.avoidOverlap : {};
+    const pad = options.padding ?? 2;
     const scored: { live: Live; priority: number; area: number }[] = [];
     for (const live of this.live.values()) {
       const bounds = this.layer.bounds(live.id);
       const area = bounds ? bounds.width * bounds.height : 0;
-      const priority = opt.priority
-        ? opt.priority(live.annotation, live.state, this.ctx(live.id, transform))
+      const priority = options.priority
+        ? options.priority(live.annotation, live.state, this.ctx(live.id, transform))
         : live.state.selected
           ? 2
           : live.state.hovered
@@ -281,7 +283,7 @@ class Decorator {
     scored.sort((a, b) => b.priority - a.priority || b.area - a.area);
     const CELL = 64;
     const grid = new Map<number, Rect[]>();
-    const key = (cx: number, cy: number) => cx * 100003 + cy;
+    const key = (cx: number, cy: number) => cx * 100_003 + cy;
     for (const { live } of scored) {
       if (!live.box) live.box = this.measure(live.view);
       const padded = {
@@ -295,9 +297,9 @@ class Decorator {
       const cx1 = Math.floor((padded.x + padded.width) / CELL);
       const cy1 = Math.floor((padded.y + padded.height) / CELL);
       let hit = false;
-      for (let cy = cy0; cy <= cy1 && !hit; cy++)
-        for (let cx = cx0; cx <= cx1 && !hit; cx++)
-          for (const rect of grid.get(key(cx, cy)) ?? [])
+      for (let cy = cy0; cy <= cy1 && !hit; cy++) {
+        for (let cx = cx0; cx <= cx1 && !hit; cx++) {
+          for (const rect of grid.get(key(cx, cy)) ?? []) {
             if (
               padded.x < rect.x + rect.width &&
               rect.x < padded.x + padded.width &&
@@ -307,14 +309,19 @@ class Decorator {
               hit = true;
               break;
             }
-      if (!hit)
-        for (let cy = cy0; cy <= cy1; cy++)
+          }
+        }
+      }
+      if (!hit) {
+        for (let cy = cy0; cy <= cy1; cy++) {
           for (let cx = cx0; cx <= cx1; cx++) {
             const k = key(cx, cy);
             const list = grid.get(k);
             if (list) list.push(padded);
             else grid.set(k, [padded]);
           }
+        }
+      }
       if (hit !== live.covered) {
         live.covered = hit;
         if (live.view instanceof Container) live.view.visible = !hit;
@@ -409,10 +416,9 @@ class Decorator {
     const [ix, iy] = this.anchorPoint(live);
     if (this.spec.space === 'image') {
       if (live.view instanceof Container) {
-        const container = live.view;
-        container.position.set(ix, iy);
+        live.view.position.set(ix, iy);
         // The world is mirrored when flipped; un-mirror the content so text stays readable.
-        container.scale.y = Math.abs(container.scale.y) * (transform.flipped ? -1 : 1);
+        live.view.scale.y = Math.abs(live.view.scale.y) * (transform.flipped ? -1 : 1);
       } else {
         const [sx, sy] = imageToScreen(transform, ix, iy);
         live.view.style.transform = `translate3d(${sx}px, ${sy}px, 0) rotate(${transform.rotation}rad) scale(${transform.scale})`;
@@ -422,9 +428,9 @@ class Decorator {
     const [sx, sy] = imageToScreen(transform, ix, iy);
     let x = sx + (this.spec.offset?.[0] ?? 0);
     let y = sy + (this.spec.offset?.[1] ?? 0);
-    const kv = this.spec.keepInView;
-    if (kv) {
-      const margin = kv === true ? 8 : kv;
+    const { keepInView } = this.spec;
+    if (keepInView) {
+      const margin = keepInView === true ? 8 : keepInView;
       if (!live.box) live.box = this.measure(live.view);
       const bounds = live.box;
       // Right/bottom first, so a view larger than the screen sticks to the top-left.
@@ -440,39 +446,35 @@ class Decorator {
   private measure(view: View): Rect {
     if (view instanceof Container) {
       const bounds = view.getLocalBounds();
-      const container = view;
       return {
-        x: (bounds.x - container.pivot.x) * container.scale.x,
-        y: (bounds.y - container.pivot.y) * Math.abs(container.scale.y),
-        width: bounds.width * container.scale.x,
-        height: bounds.height * Math.abs(container.scale.y),
+        x: (bounds.x - view.pivot.x) * view.scale.x,
+        y: (bounds.y - view.pivot.y) * Math.abs(view.scale.y),
+        width: bounds.width * view.scale.x,
+        height: bounds.height * Math.abs(view.scale.y),
       };
     }
-    const element = view;
     // Positioned at (0,0): offsetLeft/Top are its margins. CSS `translate` is not accounted for.
     return {
-      x: element.offsetLeft,
-      y: element.offsetTop,
-      width: element.offsetWidth,
-      height: element.offsetHeight,
+      x: view.offsetLeft,
+      y: view.offsetTop,
+      width: view.offsetWidth,
+      height: view.offsetHeight,
     };
   }
 
   private mount(view: View): void {
     if (view instanceof Container) {
-      const container = view;
-      container.visible = true;
-      (this.spec.space === 'image' ? this.pixiImage : this.pixiScreen).addChild(container);
+      view.visible = true;
+      (this.spec.space === 'image' ? this.pixiImage : this.pixiScreen).addChild(view);
     } else {
-      const element = view;
-      element.style.position = 'absolute';
-      element.style.left = '0';
-      element.style.top = '0';
-      element.style.transformOrigin = '0 0';
-      element.style.willChange = 'transform';
-      element.style.display = '';
-      element.style.visibility = '';
-      if (element.parentElement !== this.htmlRoot) this.htmlRoot.appendChild(element);
+      view.style.position = 'absolute';
+      view.style.left = '0';
+      view.style.top = '0';
+      view.style.transformOrigin = '0 0';
+      view.style.willChange = 'transform';
+      view.style.display = '';
+      view.style.visibility = '';
+      if (view.parentElement !== this.htmlRoot) this.htmlRoot.appendChild(view);
     }
   }
 
@@ -508,10 +510,10 @@ export class DecoratorLayer {
   /** Image-space PixiJS decorations. */
   readonly imageContainer = new Container({ label: 'annotix:decorations-image' });
   readonly htmlRoot: HTMLDivElement;
-  private decorators = new Map<string, Decorator>();
+  private readonly decorators = new Map<string, Decorator>();
   private lastView: { transform: ViewTransform; size: Size } | null = null;
 
-  constructor(private layer: AnnotationLayer) {
+  constructor(private readonly layer: AnnotationLayer) {
     this.htmlRoot = document.createElement('div');
     Object.assign(this.htmlRoot.style, {
       position: 'absolute',
@@ -532,10 +534,6 @@ export class DecoratorLayer {
   remove(id: string): void {
     this.decorators.get(id)?.destroyAll();
     this.decorators.delete(id);
-  }
-
-  has(id: string): boolean {
-    return this.decorators.has(id);
   }
 
   /** The live view for an annotation, if it is currently decorated. */
@@ -569,13 +567,14 @@ export class DecoratorLayer {
     this.lastView = { transform: { ...transform }, size: { ...size } };
     const now = performance.now();
     let more = false;
-    for (const decorator of this.decorators.values())
+    for (const decorator of this.decorators.values()) {
       if (decorator.frame(transform, visible, size, viewChanged, now)) more = true;
+    }
     return more;
   }
 
   destroy(): void {
-    for (const id of Array.from(this.decorators.keys())) this.remove(id);
+    for (const id of this.decorators.keys()) this.remove(id);
     this.htmlRoot.remove();
   }
 }

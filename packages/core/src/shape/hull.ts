@@ -1,7 +1,7 @@
 import type { MaskData } from '../mask/mask';
 import type { BBoxShape } from '../types';
 
-/** Convex hull of a flat point list (monotone chain), counter-clockwise in y-down, flat. */
+/** Convex hull of a flat point list (monotone chain), clockwise in y-down, flat. */
 export function convexHull(points: readonly number[]): number[] {
   const count = points.length / 2;
   if (count < 3) return points.slice();
@@ -40,7 +40,7 @@ export function convexHull(points: readonly number[]): number[] {
 
 /**
  * Smallest-area rotated rectangle around the points (rotating calipers over the hull),
- * as a `BBoxShape` with `rotation` in (-π/2, π/2]. Like OpenCV's minAreaRect.
+ * as a `BBoxShape` with `rotation` in (-π/4, π/4]. Like OpenCV's minAreaRect.
  */
 export function minAreaRect(points: readonly number[]): BBoxShape | undefined {
   const hull = convexHull(points);
@@ -71,10 +71,10 @@ export function minAreaRect(points: readonly number[]): BBoxShape | undefined {
     const a = Math.atan2(ey, ex);
     const cos = Math.cos(a);
     const sin = Math.sin(a);
-    let minU = Infinity;
-    let maxU = -Infinity;
-    let minV = Infinity;
-    let maxV = -Infinity;
+    let minU = Number.POSITIVE_INFINITY;
+    let maxU = Number.NEGATIVE_INFINITY;
+    let minV = Number.POSITIVE_INFINITY;
+    let maxV = Number.NEGATIVE_INFINITY;
     for (let k = 0; k < count; k++) {
       const px = hull[k * 2] ?? 0;
       const py = hull[k * 2 + 1] ?? 0;
@@ -91,24 +91,24 @@ export function minAreaRect(points: readonly number[]): BBoxShape | undefined {
   if (!best) return undefined;
   let { angle: a } = best;
   let width = best.maxU - best.minU;
-  let hh = best.maxV - best.minV;
-  const cu = (best.minU + best.maxU) / 2;
-  const cv = (best.minV + best.maxV) / 2;
+  let height = best.maxV - best.minV;
+  const centerAlong = (best.minU + best.maxU) / 2;
+  const centerAcross = (best.minV + best.maxV) / 2;
   const cos = Math.cos(a);
   const sin = Math.sin(a);
-  const cx = cu * cos - cv * sin;
-  const cy = cu * sin + cv * cos;
-  // Normalize the angle to (-π/2, π/2], swapping sides when turning by 90°.
+  const cx = centerAlong * cos - centerAcross * sin;
+  const cy = centerAlong * sin + centerAcross * cos;
+  // Normalize the angle to (-π/4, π/4], swapping sides when turning by 90°.
   while (a > Math.PI / 2) a -= Math.PI;
   while (a <= -Math.PI / 2) a += Math.PI;
   if (a > Math.PI / 4) {
     a -= Math.PI / 2;
-    [width, hh] = [hh, width];
+    [width, height] = [height, width];
   } else if (a <= -Math.PI / 4) {
     a += Math.PI / 2;
-    [width, hh] = [hh, width];
+    [width, height] = [height, width];
   }
-  return { type: 'bbox', x: cx - width / 2, y: cy - hh / 2, width: width, height: hh, rotation: a };
+  return { type: 'bbox', x: cx - width / 2, y: cy - height / 2, width, height, rotation: a };
 }
 
 /**
@@ -120,13 +120,13 @@ export function maskOutlinePoints(mask: MaskData): number[] {
   if (!bounds) return [];
   const tileSize = mask.tileSize;
   const rows = bounds.height;
-  const lo = new Float64Array(rows).fill(Infinity);
-  const hi = new Float64Array(rows).fill(-Infinity);
+  const lo = new Float64Array(rows).fill(Number.POSITIVE_INFINITY);
+  const hi = new Float64Array(rows).fill(Number.NEGATIVE_INFINITY);
   const tx0 = Math.floor(bounds.x / tileSize);
   const tx1 = Math.floor((bounds.x + bounds.width - 1) / tileSize);
   const ty0 = Math.floor(bounds.y / tileSize);
   const ty1 = Math.floor((bounds.y + bounds.height - 1) / tileSize);
-  for (let ty = ty0; ty <= ty1; ty++)
+  for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
       if (!mask.hasTile(tx, ty)) continue;
       const fill = mask.tileFill(tx, ty);
@@ -148,22 +148,25 @@ export function maskOutlinePoints(mask: MaskData): number[] {
         if (k < 0 || k >= rows) continue;
         const row = ly * tileSize;
         let first = -1;
-        for (let lx = 0; lx < box.width; lx++)
+        for (let lx = 0; lx < box.width; lx++) {
           if (data[row + lx]) {
             first = lx;
             break;
           }
+        }
         if (first < 0) continue;
         let last = first;
-        for (let lx = box.width - 1; lx > first; lx--)
+        for (let lx = box.width - 1; lx > first; lx--) {
           if (data[row + lx]) {
             last = lx;
             break;
           }
+        }
         lo[k] = Math.min(lo[k] ?? 0, box.x + first);
         hi[k] = Math.max(hi[k] ?? 0, box.x + last + 1);
       }
     }
+  }
   const out: number[] = [];
   for (let k = 0; k < rows; k++) {
     if (!((hi[k] ?? 0) > (lo[k] ?? 0))) continue;

@@ -1,7 +1,7 @@
 {
   "name": "@annotix/core",
   "version": "0.1.0",
-  "description": "Framework-agnostic core of Annotix: types, geometry, spatial index, tiled masks.",
+  "description": "Framework-agnostic core of Annotix: types, geometry, spatial index and tiled masks.",
   "keywords": [
     "annotation",
     "annotix",

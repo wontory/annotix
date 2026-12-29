@@ -42,9 +42,9 @@ export interface AnnotixOptions {
   shapes?: Readonly<Record<string, ShapeRenderer>>;
   /** Image px per chunk edge. Default 2048. */
   chunkSize?: number;
-  /** Approximate vertices rebuilt per frame. Default 60 000. */
+  /** Approximate vertices rebuilt per frame. Default 60,000. */
   rebuildBudget?: number;
-  /** Mask texels uploaded per frame. Default 4 194 304 (16 full tiles). */
+  /** Mask texels uploaded per frame. Default 4,194,304 (16 full tiles). */
   maskTexelBudget?: number;
   /** ms an updated annotation stays outside its chunk. Default 400. */
   activeMs?: number;
@@ -114,7 +114,7 @@ export interface AnnotixChange {
 }
 
 export interface AnnotixStats extends LayerStats {
-  /** Whole frame (layers + Pixi render submit), ms. */
+  /** Whole frame (layers + PixiJS render submit), ms. */
   readonly frameMs: number;
   /** Annotation layer culling/rebuilds, ms. */
   readonly annotationsMs: number;
@@ -122,7 +122,7 @@ export interface AnnotixStats extends LayerStats {
   readonly masksMs: number;
   /** Decorator selection/placement, ms. */
   readonly decoratorsMs: number;
-  /** Pixi render submit, ms. */
+  /** PixiJS render submit, ms. */
   readonly renderMs: number;
   readonly scale: number;
   readonly maskTiles: number;
@@ -181,32 +181,32 @@ export class Annotix {
     overlay: Container;
     screen: Container;
   };
-  private emitter = new Emitter<AnnotixEvents>();
-  private annotations: AnnotationLayer;
-  private maskLayer: MaskLayer;
-  private decorations: DecoratorLayer;
-  private guides = new GuideLayer();
-  private shapes: Map<string, ShapeRenderer>;
+  private readonly emitter = new Emitter<AnnotixEvents>();
+  private readonly annotations: AnnotationLayer;
+  private readonly maskLayer: MaskLayer;
+  private readonly decorations: DecoratorLayer;
+  private readonly guides = new GuideLayer();
+  private readonly shapes: Map<string, ShapeRenderer>;
   private transform: ViewTransform = { x: 0, y: 0, scale: 1, rotation: 0 };
   private size: Size = { width: 0, height: 0 };
   private raf = 0;
   private destroyed = false;
-  private cleanups: (() => void)[] = [];
+  private readonly cleanups: (() => void)[] = [];
   /** Touch points down on the view (screen px), for two-finger pinch. */
-  private touches = new Map<number, Point>();
+  private readonly touches = new Map<number, Point>();
   private pinch: { active: boolean; ref: { center: Point; distance: number } | null } | null = null;
-  private hitTolerance: number;
+  private readonly hitTolerance: number;
   private lastStats: AnnotixStats | undefined;
   /** maskId → ids of mask annotations pointing at it. */
-  private maskRefs = new Map<string, Set<string>>();
+  private readonly maskRefs = new Map<string, Set<string>>();
   /** Masks that have backed a mask annotation at some point: hidden while none references them. */
-  private linkedMasks = new Set<string>();
-  private maskSubs = new Map<string, () => void>();
+  private readonly linkedMasks = new Set<string>();
+  private readonly maskSubs = new Map<string, () => void>();
 
   /** Use `createAnnotix()`; the app must be initialized asynchronously. */
   constructor(
     app: Application,
-    private options: AnnotixOptions,
+    private readonly options: AnnotixOptions,
   ) {
     this.app = app;
     this.viewport = options.viewport;
@@ -224,9 +224,9 @@ export class Annotix {
       activeMs: options.activeMs ?? 400,
       prepare: (graphics) => {
         // Tessellate, and pack the vertex buffers of parts too big to batch, while hidden.
-        const sys = app.renderer.graphicsContext;
-        if (!sys.updateGpuContext(graphics.context).isBatchable)
-          sys.getContextRenderData(graphics.context);
+        const contextSystem = app.renderer.graphicsContext;
+        if (!contextSystem.updateGpuContext(graphics.context).isBatchable)
+          contextSystem.getContextRenderData(graphics.context);
       },
     });
     this.maskLayer = new MaskLayer(() => this.requestRender(), {
@@ -305,10 +305,10 @@ export class Annotix {
   /** Re-render sharply when the window moves to a monitor with a different pixel ratio. */
   private watchPixelRatio(): void {
     if (this.options.pixi?.resolution !== undefined || typeof matchMedia === 'undefined') return;
-    let mq: MediaQueryList | null = null;
+    let mediaQuery: MediaQueryList | null = null;
     const listen = () => {
-      mq = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-      mq.addEventListener('change', onChange, { once: true });
+      mediaQuery = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+      mediaQuery.addEventListener('change', onChange, { once: true });
     };
     const onChange = () => {
       if (this.destroyed) return;
@@ -318,14 +318,14 @@ export class Annotix {
       listen();
     };
     listen();
-    this.cleanups.push(() => mq?.removeEventListener('change', onChange));
+    this.cleanups.push(() => mediaQuery?.removeEventListener('change', onChange));
   }
 
   // ---------- events ----------
 
   /**
    * Subscribe to an event. Listeners with a higher `priority` run first and can call
-   * `e.stopPropagation()` on pointer events (editors use this to claim handle drags).
+   * `event.stopPropagation()` on pointer events (editors use this to claim handle drags).
    */
   on<K extends keyof AnnotixEvents>(
     event: K,
@@ -345,8 +345,9 @@ export class Annotix {
   setAnnotations(list: Iterable<Annotation>): void {
     this.annotations.setAll(list);
     this.maskRefs.clear();
-    for (const annotation of this.annotations.all())
+    for (const annotation of this.annotations.all()) {
       if (annotation.shape.type === 'mask') this.link(annotation, true, false);
+    }
     this.syncAllMasks();
     this.decorations.invalidateAll();
     this.requestRender();
@@ -375,7 +376,9 @@ export class Annotix {
         this.link(previous, false);
         this.annotations.update(annotation);
         this.link(annotation, true);
-      } else this.annotations.update(annotation);
+      } else {
+        this.annotations.update(annotation);
+      }
       this.decorations.invalidate(annotation.id);
     }
     this.requestRender();
@@ -386,11 +389,11 @@ export class Annotix {
   }
 
   remove(id: string | readonly string[]): void {
-    for (const x of isList(id) ? id : [id]) {
-      const previous = this.annotations.get(x);
-      this.annotations.remove(x);
+    for (const annotationId of isList(id) ? id : [id]) {
+      const previous = this.annotations.get(annotationId);
+      this.annotations.remove(annotationId);
       this.link(previous, false);
-      this.decorations.invalidate(x);
+      this.decorations.invalidate(annotationId);
     }
     this.requestRender();
     this.emitChange('remove', isList(id) ? id : [id]);
@@ -435,13 +438,13 @@ export class Annotix {
       const after = { ...before, zIndex: edge + direction };
       out.push({ before, after });
     }
-    if (out.length) this.update(out.map((change) => change.after));
+    if (out.length > 0) this.update(out.map((change) => change.after));
     // Mask pixels have their own stack (below vector shapes); move them along.
     for (const { after } of out) {
       if (!isShapeType(after.shape, 'mask')) continue;
-      const mid = after.shape.maskId;
-      if (direction > 0) this.maskLayer.raise(mid);
-      else this.maskLayer.lower(mid);
+      const maskId = after.shape.maskId;
+      if (direction > 0) this.maskLayer.raise(maskId);
+      else this.maskLayer.lower(maskId);
     }
     this.requestRender();
     return out;
@@ -458,7 +461,7 @@ export class Annotix {
 
   /**
    * Visit every annotation with its image-space bounds, in insertion order, without copying.
-   * The cheapest way to count, filter or export 100k+ labels. Don't add or remove inside `visit`.
+   * The cheapest way to count, filter or export 100K+ labels. Don't add or remove inside `visit`.
    */
   forEach(visit: (annotation: Annotation, bounds: Rect) => void): void {
     this.annotations.forEach(visit);
@@ -500,10 +503,10 @@ export class Annotix {
 
   setState(id: string | readonly string[], patch: AnnotationState): void {
     const ids = isList(id) ? id : [id];
-    for (const x of ids) {
-      this.annotations.setState(x, patch);
-      this.syncMaskOf(x);
-      this.decorations.invalidate(x);
+    for (const annotationId of ids) {
+      this.annotations.setState(annotationId, patch);
+      this.syncMaskOf(annotationId);
+      this.decorations.invalidate(annotationId);
     }
     this.requestRender();
     if (this.emitter.has('statechange'))
@@ -528,7 +531,7 @@ export class Annotix {
       this.decorations.invalidate(id);
       changed.push(id);
     }
-    if (!changed.length) return;
+    if (changed.length === 0) return;
     this.requestRender();
     if (this.emitter.has('statechange'))
       this.emitter.emit('statechange', { ids: changed, flags: [flag] });
@@ -566,7 +569,7 @@ export class Annotix {
         continue;
       const bounds = this.annotations.bounds(id);
       if (!bounds) continue;
-      out.push({ annotation: annotation, area: bounds.width * bounds.height });
+      out.push({ annotation, area: bounds.width * bounds.height });
     }
     // On top first (zIndex), then the smallest: it is the one you can't click any other way.
     out.sort(
@@ -706,17 +709,19 @@ export class Annotix {
 
   private link(annotation: Annotation | undefined, on: boolean, sync = true): void {
     if (!annotation || !isShapeType(annotation.shape, 'mask')) return;
-    const mid = annotation.shape.maskId;
-    let refs = this.maskRefs.get(mid);
+    const maskId = annotation.shape.maskId;
+    let refs = this.maskRefs.get(maskId);
     if (on) {
       if (!refs) {
         refs = new Set();
-        this.maskRefs.set(mid, refs);
+        this.maskRefs.set(maskId, refs);
       }
       refs.add(annotation.id);
-      this.linkedMasks.add(mid);
-    } else refs?.delete(annotation.id);
-    if (sync) this.syncMask(mid);
+      this.linkedMasks.add(maskId);
+    } else {
+      refs?.delete(annotation.id);
+    }
+    if (sync) this.syncMask(maskId);
   }
 
   private syncMaskOf(annotationId: string): void {
@@ -728,19 +733,25 @@ export class Annotix {
   private syncMask(maskId: string): void {
     let shown = false;
     let emphasis = false;
-    let offset: readonly [number, number] | undefined;
     for (const id of this.maskRefs.get(maskId) ?? []) {
       const state = this.annotations.getState(id);
       if (this.annotations.isVisible(id)) shown = true;
       if (state.selected || state.hovered) emphasis = true;
-      const shape = this.annotations.get(id)?.shape;
-      if (shape && isShapeType(shape, 'mask')) offset ??= shape.offset;
     }
     this.maskLayer.setFlags(maskId, {
       suppressed: this.linkedMasks.has(maskId) && !shown,
       emphasis,
-      offset: offset ?? [0, 0],
+      offset: this.maskOffset(maskId),
     });
+  }
+
+  /** Where the pixels of a mask are drawn: shifted by the `offset` of its mask annotation. */
+  private maskOffset(maskId: string): readonly [number, number] {
+    for (const id of this.maskRefs.get(maskId) ?? []) {
+      const shape = this.annotations.get(id)?.shape;
+      if (shape && isShapeType(shape, 'mask') && shape.offset) return shape.offset;
+    }
+    return [0, 0];
   }
 
   private syncAllMasks(): void {
@@ -749,7 +760,7 @@ export class Annotix {
 
   private refreshMaskAnnotations(maskId: string): void {
     const refs = this.maskRefs.get(maskId);
-    if (!refs?.size) return;
+    if (!refs || refs.size === 0) return;
     for (const id of refs) {
       const annotation = this.annotations.get(id);
       if (!annotation) continue;
@@ -763,8 +774,9 @@ export class Annotix {
   hitTestMasks(point: Point): { id: string; value: number }[] {
     const out: { id: string; value: number }[] = [];
     for (const id of this.maskLayer.ids().reverse()) {
-      const value = this.maskLayer.get(id)?.getValue(point[0], point[1]) ?? 0;
-      if (value > 0) out.push({ id, value: value });
+      const [ox, oy] = this.maskOffset(id);
+      const value = this.maskLayer.get(id)?.getValue(point[0] - ox, point[1] - oy) ?? 0;
+      if (value > 0) out.push({ id, value });
     }
     return out;
   }
@@ -828,14 +840,14 @@ export class Annotix {
     const width = this.size.width / this.transform.scale;
     const height = this.size.height / this.transform.scale;
     this.fitBounds(
-      { x: center[0] - width / 2, y: center[1] - height / 2, width: width, height: height },
+      { x: center[0] - width / 2, y: center[1] - height / 2, width, height },
       { immediately: options.immediately },
     );
   }
 
   /**
    * Pan (never zoom) just enough to bring the annotations' bounds on screen, if they aren't.
-   * Handy for keyboard navigation between labels. `margin` is in screen px (default 40).
+   * Handy for keyboard navigation between labels. `margin` is in screen px. Default 40.
    */
   reveal(
     ids: string | readonly string[],
@@ -855,10 +867,10 @@ export class Annotix {
       [rect.x, rect.y + rect.height],
       [rect.x + rect.width, rect.y + rect.height],
     ];
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
+    let x0 = Number.POSITIVE_INFINITY;
+    let y0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    let y1 = Number.NEGATIVE_INFINITY;
     for (const point of corners) {
       const [sx, sy] = imageToScreen(this.transform, point[0], point[1]);
       x0 = Math.min(x0, sx);
@@ -882,7 +894,7 @@ export class Annotix {
     this.panTo(this.screenToImage([this.size.width / 2 + dx, this.size.height / 2 + dy]), options);
   }
 
-  /** Bring annotations into view. `padding` is a fraction of their size (default 0.25). */
+  /** Bring annotations into view. `padding` is a fraction of their size. Default 0.25. */
   focus(
     ids: string | readonly string[],
     options: { padding?: number; immediately?: boolean } = {},
@@ -968,17 +980,19 @@ export class Annotix {
     };
     if (!withImage) hide(imageLayer);
     if (!withLabels) {
-      for (const container of this.layers.world.children)
+      for (const container of this.layers.world.children) {
         if (container !== imageLayer) hide(container);
-      for (const container of this.app.stage.children)
+      }
+      for (const container of this.app.stage.children) {
         if (container !== this.layers.world) hide(container);
+      }
     }
     if (withLabels || (withImage && !captured)) {
       this.renderNow();
       ctx.drawImage(source, 0, 0);
     }
     for (const container of hidden) container.visible = true;
-    if (hidden.length) this.requestRender();
+    if (hidden.length > 0) this.requestRender();
     return out;
   }
 
@@ -1080,24 +1094,32 @@ export class Annotix {
             for (const [id, position] of this.touches) {
               if (id !== event.pointerId) this.dispatch('pointercancel', event, position);
             }
-          } else this.pinch.ref = null;
+          } else {
+            this.pinch.ref = null;
+          }
         }
-      } else if (!this.touches.has(event.pointerId)) return;
-      else if (event.type === 'pointermove') this.touches.set(event.pointerId, point);
-      else this.touches.delete(event.pointerId);
+      } else if (!this.touches.has(event.pointerId)) {
+        return;
+      } else if (event.type === 'pointermove') {
+        this.touches.set(event.pointerId, point);
+      } else {
+        this.touches.delete(event.pointerId);
+      }
       const pinch = this.pinch;
       if (!pinch) return;
       event.stopImmediatePropagation();
-      const [position, b] = this.touches.values();
-      if (position && b) {
-        const center: Point = [(position[0] + b[0]) / 2, (position[1] + b[1]) / 2];
-        const distance = Math.max(1, Math.hypot(position[0] - b[0], position[1] - b[1]));
+      const [first, second] = this.touches.values();
+      if (first && second) {
+        const center: Point = [(first[0] + second[0]) / 2, (first[1] + second[1]) / 2];
+        const distance = Math.max(1, Math.hypot(first[0] - second[0], first[1] - second[1]));
         if (pinch.ref && event.type === 'pointermove') {
           viewport.panBy?.(center[0] - pinch.ref.center[0], center[1] - pinch.ref.center[1], true);
           viewport.zoomBy?.(distance / pinch.ref.distance, center, true);
         }
         pinch.ref = { center, distance };
-      } else pinch.ref = null;
+      } else {
+        pinch.ref = null;
+      }
       if (this.touches.size === 0) {
         this.pinch = null;
         viewport.setNavigationEnabled(true);
@@ -1205,22 +1227,31 @@ export class Annotix {
   }
 }
 
-/** Creates the renderer on top of a viewport. Call `destroy()` when done. */
+/**
+ * Creates the renderer on top of a viewport. Call `destroy()` when done. The engine owns the
+ * viewport: `destroy()` destroys it too, and so does a failed start.
+ */
 export async function createAnnotix(options: AnnotixOptions): Promise<Annotix> {
   const app = new Application();
   const size = options.viewport.getSize();
-  await app.init({
-    width: Math.max(1, size.width),
-    height: Math.max(1, size.height),
-    backgroundAlpha: 0,
-    antialias: true,
-    autoDensity: true,
-    resolution: globalThis.devicePixelRatio ?? 1,
-    autoStart: false,
-    sharedTicker: false,
-    preference: 'webgl',
-    ...options.pixi,
-  });
+  try {
+    await app.init({
+      width: Math.max(1, size.width),
+      height: Math.max(1, size.height),
+      backgroundAlpha: 0,
+      antialias: true,
+      autoDensity: true,
+      resolution: globalThis.devicePixelRatio ?? 1,
+      autoStart: false,
+      sharedTicker: false,
+      preference: 'webgl',
+      ...options.pixi,
+    });
+  } catch (error) {
+    // `Application.destroy` needs a renderer, so only the viewport is left to free.
+    options.viewport.destroy();
+    throw error;
+  }
   app.ticker?.stop();
   const engine = new Annotix(app, options);
   try {

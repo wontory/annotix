@@ -37,7 +37,7 @@ describe('MeshBuilder', () => {
     builder.fillCircle(0, 0, 3, 1, 8);
     expect(builder.vertexCount).toBe(46);
     for (let i = 0; i < 5000; i++) builder.fillRect(i, 0, 1, 1, 1);
-    expect(builder.vertexCount).toBe(46 + 20000);
+    expect(builder.vertexCount).toBe(46 + 20_000);
   });
 
   it('stores widths and radii as screen-px offsets, positions in image px', () => {
@@ -46,14 +46,14 @@ describe('MeshBuilder', () => {
     builder.stroke([0, 0, 100, 0], false, 2, 1);
     builder.fillSquare(50, 50, 4, 0.75, 1);
     const arrays = builder.take();
-    if (!arrays) throw new Error('empty mesh');
-    const positions = Array.from(arrays.positions);
-    const off = Array.from(arrays.offsets);
+    if (!arrays) throw new Error('The mesh is empty.');
+    const positions = [...arrays.positions];
+    const offsets = [...arrays.offsets];
     expect(arrays.indices.length).toBe(12);
     expect(positions.slice(0, 8)).toEqual([0, 0, 100, 0, 100, 0, 0, 0]);
-    expect(off.slice(0, 8)).toEqual([-64, 64, 64, 64, 64, -64, -64, -64]);
+    expect(offsets.slice(0, 8)).toEqual([-64, 64, 64, 64, 64, -64, -64, -64]);
     expect(positions.slice(8)).toEqual([46, 46, 54, 46, 54, 54, 46, 54]);
-    expect(off.slice(8)).toEqual([-48, -48, 48, -48, 48, 48, -48, 48]);
+    expect(offsets.slice(8)).toEqual([-48, -48, 48, -48, 48, 48, -48, 48]);
     expect(builder.vertexCount).toBe(0);
   });
 });

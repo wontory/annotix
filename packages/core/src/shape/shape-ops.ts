@@ -53,7 +53,7 @@ export function translateShape(shape: Shape, dx: number, dy: number): Shape {
   }
 }
 
-/** Bounds of the shape lie fully inside `rect` (within `eps` px). Unknown shapes count as inside. */
+/** Whether the shape's bounds lie fully inside `rect` (within `eps` px). Unknown shapes count as inside. */
 export function shapeInsideRect(shape: Shape, rect: Rect, eps = 1e-6): boolean {
   const bounds = shapeBounds(shape);
   if (!bounds) return true;
@@ -66,7 +66,7 @@ export function shapeInsideRect(shape: Shape, rect: Rect, eps = 1e-6): boolean {
 }
 
 /**
- * Cut a shape to `rect` (e.g. the image: `{ x: 0, y: 0, ...imageSize }`). Returns the pieces
+ * Cuts a shape to `rect` (e.g. the image: `{ x: 0, y: 0, ...imageSize }`). Returns the pieces
  * inside: [] if nothing is left, `[shape]` unchanged if it was inside already.
  * - unrotated boxes stay boxes; rotated boxes, ellipses and polygons become polygons
  * - polylines are split where they leave the rect
@@ -81,15 +81,12 @@ export function clipShapeToRect(shape: Shape, rect: Rect): Shape[] {
   const y1 = rect.y + rect.height;
   switch (shape.type) {
     case 'bbox': {
-      const box = shape;
-      if (!box.rotation) {
-        const nx = Math.max(x0, box.x);
-        const ny = Math.max(y0, box.y);
-        const width = Math.min(x1, box.x + box.width) - nx;
-        const height = Math.min(y1, box.y + box.height) - ny;
-        return width > 0 && height > 0
-          ? [{ ...box, x: nx, y: ny, width: width, height: height }]
-          : [];
+      if (!shape.rotation) {
+        const nx = Math.max(x0, shape.x);
+        const ny = Math.max(y0, shape.y);
+        const width = Math.min(x1, shape.x + shape.width) - nx;
+        const height = Math.min(y1, shape.y + shape.height) - ny;
+        return width > 0 && height > 0 ? [{ ...shape, x: nx, y: ny, width, height }] : [];
       }
       return clipArea(shape, rect);
     }
@@ -99,11 +96,10 @@ export function clipShapeToRect(shape: Shape, rect: Rect): Shape[] {
     case 'polyline':
       return clipPolyline(shape.points, rect).map((points) => ({ ...shape, points }));
     case 'keypoints': {
-      const line = shape;
-      const points = line.points.slice();
+      const points = shape.points.slice();
       const visibility = Array.from(
         { length: points.length / 2 },
-        (_, i) => line.visibility?.[i] ?? 2,
+        (_, i) => shape.visibility?.[i] ?? 2,
       );
       for (let i = 0; i < visibility.length; i++) {
         const x = points[i * 2] ?? 0;
@@ -113,7 +109,7 @@ export function clipShapeToRect(shape: Shape, rect: Rect): Shape[] {
         points[i * 2] = Math.min(x1, Math.max(x0, x));
         points[i * 2 + 1] = Math.min(y1, Math.max(y0, y));
       }
-      return [{ ...line, points, visibility }];
+      return [{ ...shape, points, visibility }];
     }
     case 'mask':
       return [shape];

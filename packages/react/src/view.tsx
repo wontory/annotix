@@ -40,7 +40,7 @@ export function AnnotixView({
   className,
   style,
   children,
-}: AnnotixViewProps) {
+}: AnnotixViewProps): ReactNode {
   const ref = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Annotix>();
   const latest = useRef({ createViewport, options, onReady, onError });
@@ -110,7 +110,7 @@ function useAnnotationSync(
     }
     const removed: string[] = [];
     for (const id of old.keys()) if (!next.has(id)) removed.push(id);
-    if (removed.length) engine.remove(removed);
+    if (removed.length > 0) engine.remove(removed);
     const added: Annotation[] = [];
     const changed: Annotation[] = [];
     for (const [id, annotation] of next) {
@@ -118,8 +118,8 @@ function useAnnotationSync(
       if (!item) added.push(annotation);
       else if (item !== annotation) changed.push(annotation);
     }
-    if (added.length) engine.add(added);
-    if (changed.length) engine.update(changed);
+    if (added.length > 0) engine.add(added);
+    if (changed.length > 0) engine.update(changed);
   }, [engine, list]);
   useEffect(() => {
     if (!engine) previous.current = null;

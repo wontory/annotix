@@ -20,12 +20,15 @@ export function rleEncode(data: Uint8Array): Uint8Array {
     const j = runEnd(data, i + 1, value, words);
     let length = j - i;
     ensure(6);
-    out[end++] = value;
+    out[end] = value;
+    end++;
     while (length >= 0x80) {
-      out[end++] = (length & 0x7f) | 0x80;
+      out[end] = (length & 0x7f) | 0x80;
+      end++;
       length >>>= 7;
     }
-    out[end++] = length;
+    out[end] = length;
+    end++;
     i = j;
   }
   return out.slice(0, end);
@@ -36,12 +39,14 @@ export function rleDecode(rle: Uint8Array, out: Uint8Array): Uint8Array {
   let i = 0;
   let end = 0;
   while (i < rle.length) {
-    const value = rle[i++] ?? 0;
+    const value = rle[i] ?? 0;
+    i++;
     let length = 0;
     let shift = 0;
     let b: number;
     do {
-      b = rle[i++] ?? 0;
+      b = rle[i] ?? 0;
+      i++;
       length |= (b & 0x7f) << shift;
       shift += 7;
     } while (b & 0x80);
@@ -56,12 +61,14 @@ export function rleValueAt(rle: Uint8Array, index: number): number {
   let i = 0;
   let end = 0;
   while (i < rle.length) {
-    const value = rle[i++] ?? 0;
+    const value = rle[i] ?? 0;
+    i++;
     let length = 0;
     let shift = 0;
     let b: number;
     do {
-      b = rle[i++] ?? 0;
+      b = rle[i] ?? 0;
+      i++;
       length |= (b & 0x7f) << shift;
       shift += 7;
     } while (b & 0x80);
@@ -96,7 +103,7 @@ export function runEnd(
   return j;
 }
 
-/** `data` as 32-bit words, or undefined when its offset isn't 4-aligned. */
+/** `data` as 32-bit words, or undefined when its offset is not 4-aligned. */
 export function wordView(data: Uint8Array): Uint32Array | undefined {
   return data.byteOffset % 4 === 0
     ? new Uint32Array(data.buffer, data.byteOffset, data.length >> 2)

@@ -30,16 +30,16 @@ export interface ViewportAdapter {
    * so the overlay never lags behind the image.
    */
   onChange(listener: () => void): () => void;
-  /** Animate or jump so that `rect` (image px) fills the view. */
+  /** Animates or jumps so that `rect` (image px) fills the view. */
   fitBounds?(rect: Rect, immediately?: boolean): void;
-  /** Animate or jump so that image point `center` sits in the middle of the view, keeping the zoom. */
+  /** Animates or jumps so that image point `center` sits in the middle of the view, keeping the zoom. */
   panTo?(center: Point, immediately?: boolean): void;
   /**
-   * Zoom by `factor` keeping screen point `anchor` (mountElement CSS px) fixed. With `panBy`,
+   * Zooms by `factor` keeping screen point `anchor` (mountElement CSS px) fixed. With `panBy`,
    * lets the engine drive two-finger pinch on touch screens even while a tool owns the first finger.
    */
   zoomBy?(factor: number, anchor: Point, immediately?: boolean): void;
-  /** Move the image by (dx, dy) screen CSS px. */
+  /** Moves the image by (dx, dy) screen CSS px. */
   panBy?(dx: number, dy: number, immediately?: boolean): void;
   /** Brightness/contrast/channels etc. for the image only (labels are unaffected). */
   setImageFilter?(filter: ImageFilter | undefined): void;

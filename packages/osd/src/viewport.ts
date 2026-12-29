@@ -32,10 +32,12 @@ function waitForItem(
     };
     const onFail = (event: OpenSeadragon.OpenFailedEvent) => {
       viewer.world.removeHandler('add-item', onAdd);
+      viewer.removeHandler('open-failed', onFail);
       reject(new AnnotixError('LOAD', `OpenSeadragon failed to open: ${event.message}.`));
     };
     viewer.world.addHandler('add-item', onAdd);
-    viewer.addOnceHandler('open-failed', onFail);
+    // Not `addOnceHandler`: it registers a wrapper, which `removeHandler(onFail)` does not find.
+    viewer.addHandler('open-failed', onFail);
   });
 }
 
@@ -149,7 +151,6 @@ function applyImageFilter(
     target.style.filter = '';
     return;
   }
-  const settings = filter;
   const ns = 'http://www.w3.org/2000/svg';
   if (!ref.element) {
     ref.element = document.createElementNS(ns, 'svg');
@@ -160,12 +161,12 @@ function applyImageFilter(
     document.body.appendChild(ref.element);
   }
   const id = `annotix-image-filter-${ref.element.dataset.annotixFilter}`;
-  const exponent = settings.gamma ?? 1;
+  const exponent = filter.gamma ?? 1;
   const gamma =
     exponent === 1
       ? ''
       : `<feComponentTransfer>${['R', 'G', 'B'].map((channel) => `<feFunc${channel} type="gamma" amplitude="1" exponent="${1 / exponent}" offset="0"/>`).join('')}</feComponentTransfer>`;
-  ref.element.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB">${gamma}<feColorMatrix type="matrix" values="${imageFilterMatrix(settings).join(' ')}"/></filter>`;
+  ref.element.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB">${gamma}<feColorMatrix type="matrix" values="${imageFilterMatrix(filter).join(' ')}"/></filter>`;
   target.style.filter = `url(#${id})`;
 }
 
@@ -241,7 +242,7 @@ export function addNavigatorLayer(
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    options.draw(ctx, view, { width: width, height: height });
+    options.draw(ctx, view, { width, height });
   };
   const onUpdate = () => paint(false);
   nav.addHandler('update-viewport', onUpdate);

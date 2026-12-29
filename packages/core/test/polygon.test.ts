@@ -11,6 +11,7 @@ import {
   resolvePolygon,
   ringSelfIntersects,
 } from '../src';
+import { random } from './helpers';
 
 const pentagram = (cx: number, cy: number, radius: number) => {
   const points: number[] = [];
@@ -20,6 +21,7 @@ const pentagram = (cx: number, cy: number, radius: number) => {
   }
   return points;
 };
+
 const square = (x: number, y: number, size: number) => [
   x,
   y,
@@ -62,20 +64,19 @@ describe('fill rule', () => {
           if (!(i === 0 && j === count - 1) && cross(ring, i, j)) return true;
       return false;
     };
-    let seed = 7;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const next = random(7);
     let crossing = 0;
     for (let k = 0; k < 600; k++) {
       // Both code paths: up to 128 vertices pairwise, above that the sweep.
-      const count = 4 + Math.floor(rnd() * (k % 2 ? 40 : 300));
+      const count = 4 + Math.floor(next() * (k % 2 ? 40 : 300));
       const ring: number[] = [];
       const wobble = k % 3 === 0 ? 1 : 0.3;
       for (let i = 0; i < count; i++) {
         const angle = (i / count) * Math.PI * 2;
-        const rad = 100 * (1 - wobble / 2 + rnd() * wobble);
+        const distance = 100 * (1 - wobble / 2 + next() * wobble);
         ring.push(
-          Math.round(Math.cos(angle) * rad + (k % 5 === 0 ? rnd() * 80 : 0)),
-          Math.round(Math.sin(angle) * rad),
+          Math.round(Math.cos(angle) * distance + (k % 5 === 0 ? next() * 80 : 0)),
+          Math.round(Math.sin(angle) * distance),
         );
       }
       const want = naive(ring);
@@ -96,24 +97,24 @@ describe('fill rule', () => {
   it('resolves a pentagram into one simple 10-vertex outline', () => {
     const result = resolvePolygon([pentagram(0, 0, 100)]);
     expect(result).toHaveLength(1);
-    expect(result[0]?.[0]?.length).toBe(20);
+    expect(result[0]?.[0]).toHaveLength(20);
     expect(ringSelfIntersects(result[0]?.[0] ?? [])).toBe(false);
   });
 
   it('computes the filled area of a star, not the signed shoelace sum', () => {
-    // Regular pentagram area = 5·(1/2)·R·r_in·sin(36°)·2 with inner radius R·sin(18°)/sin(126°)
+    // Regular pentagram area = 5·(1/2)·R·r·sin(36°)·2 with inner radius r = R·sin(18°)/sin(126°)
     const radius = 100;
-    const rIn = (radius * Math.sin(Math.PI / 10)) / Math.sin((7 * Math.PI) / 10);
-    const expected = 10 * 0.5 * radius * rIn * Math.sin(Math.PI / 5);
+    const innerRadius = (radius * Math.sin(Math.PI / 10)) / Math.sin((7 * Math.PI) / 10);
+    const expected = 10 * 0.5 * radius * innerRadius * Math.sin(Math.PI / 5);
     expect(polygonArea([pentagram(0, 0, radius)])).toBeCloseTo(expected, 3);
   });
 
-  it('holes subtract', () => {
+  it('subtracts holes', () => {
     expect(polygonArea([square(0, 0, 10), square(2, 2, 4)])).toBeCloseTo(84);
     expect(pointInPolygon([square(0, 0, 10), square(2, 2, 4)], 3, 3)).toBe(false);
   });
 
-  it('masks rasterize stars with the same rule', () => {
+  it('rasterizes stars into masks with the same rule', () => {
     const mask = new MaskData({ width: 1000, height: 1000 }, { tileSize: 1000 });
     mask.paintPolygon([pentagram(500, 500, 400)]);
     expect(mask.getValue(500, 500)).toBe(255);
@@ -125,18 +126,15 @@ describe('fill rule', () => {
 });
 
 describe('polygon boolean ops', () => {
-  const sq = (x: number, y: number, size: number) => [
-    [x, y, x + size, y, x + size, y + size, x, y + size],
-  ];
-  it('union, difference, intersection', () => {
-    const union = polygonUnion(sq(0, 0, 10), sq(5, 0, 10));
+  it('unites, subtracts and intersects', () => {
+    const union = polygonUnion([square(0, 0, 10)], [square(5, 0, 10)]);
     expect(union).toHaveLength(1);
     expect(polygonArea(union[0] ?? [])).toBeCloseTo(150);
-    const difference = polygonDifference(sq(0, 0, 10), sq(2, 2, 4));
+    const difference = polygonDifference([square(0, 0, 10)], [square(2, 2, 4)]);
     expect(difference[0]).toHaveLength(2); // outer + hole
     expect(polygonArea(difference[0] ?? [])).toBeCloseTo(84);
-    const i = polygonIntersection(sq(0, 0, 10), sq(5, 5, 10));
-    expect(polygonArea(i[0] ?? [])).toBeCloseTo(25);
-    expect(polygonUnion(sq(0, 0, 1), sq(5, 5, 1))).toHaveLength(2);
+    const shared = polygonIntersection([square(0, 0, 10)], [square(5, 5, 10)]);
+    expect(polygonArea(shared[0] ?? [])).toBeCloseTo(25);
+    expect(polygonUnion([square(0, 0, 1)], [square(5, 5, 1)])).toHaveLength(2);
   });
 });

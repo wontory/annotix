@@ -4,6 +4,7 @@ export function emptyRect(): Rect {
   return { x: 0, y: 0, width: 0, height: 0 };
 }
 
+/** Smallest rect around a flat [x, y, ...] list; an empty rect at (0, 0) for no points. */
 export function rectFromPoints(flat: readonly number[]): Rect {
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
@@ -21,12 +22,14 @@ export function rectFromPoints(flat: readonly number[]): Rect {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+/** Whether two rects overlap. Touching edges count. */
 export function intersects(a: Rect, b: Rect): boolean {
   return (
     a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height
   );
 }
 
+/** Whether `inner` lies inside `outer`. Shared edges count as inside. */
 export function containsRect(outer: Rect, inner: Rect): boolean {
   return (
     inner.x >= outer.x &&
@@ -36,6 +39,7 @@ export function containsRect(outer: Rect, inner: Rect): boolean {
   );
 }
 
+/** Moves every edge outward by `by` (inward when negative). */
 export function expandRect(rect: Rect, by: number): Rect {
   return {
     x: rect.x - by,
@@ -45,17 +49,19 @@ export function expandRect(rect: Rect, by: number): Rect {
   };
 }
 
+/** Multiplies both sides by `factor`, keeping the center in place. */
 export function scaleRectAroundCenter(rect: Rect, factor: number): Rect {
   const width = rect.width * factor;
   const height = rect.height * factor;
   return {
     x: rect.x + (rect.width - width) / 2,
     y: rect.y + (rect.height - height) / 2,
-    width: width,
-    height: height,
+    width,
+    height,
   };
 }
 
+/** Smallest rect around both rects. An empty rect still counts as a point. */
 export function unionRect(a: Rect, b: Rect): Rect {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
