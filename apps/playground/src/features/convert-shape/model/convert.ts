@@ -27,7 +27,7 @@ function hullPoints(annotation: Annotation, masks: Map<string, MaskData>): numbe
 }
 
 export const canFitBox = (annotation: Annotation | undefined) =>
-  !!annotation &&
+  annotation !== undefined &&
   annotation.shape.type !== 'bbox' &&
   ['mask', 'polygon', 'ellipse', 'polyline', 'keypoints'].includes(annotation.shape.type);
 
@@ -93,7 +93,10 @@ export function masksToPolygons(
       polys.forEach((rings, i) => {
         const shape: PolygonShape = {
           type: 'polygon',
-          rings: ox || oy ? rings.map((r) => r.map((v, k) => v + (k % 2 ? oy : ox))) : rings,
+          rings:
+            ox || oy
+              ? rings.map((ring) => ring.map((value, k) => value + (k % 2 ? oy : ox)))
+              : rings,
         };
         const after: Annotation = {
           ...before,
@@ -116,7 +119,7 @@ const imageRect = (engine: Annotix) => ({ x: 0, y: 0, ...engine.viewport.imageSi
 
 /** Sticks out of the image (vector shapes only: mask pixels can't leave it). */
 export const isOutsideImage = (engine: Annotix, annotation: Annotation | undefined) =>
-  !!annotation &&
+  annotation !== undefined &&
   annotation.shape.type !== 'mask' &&
   !shapeInsideRect(annotation.shape, imageRect(engine));
 
@@ -131,12 +134,12 @@ export function clipToImage(
 ): string[] {
   ids = unlocked(engine, ids);
   const kept: string[] = [];
-  const r = imageRect(engine);
+  const bounds = imageRect(engine);
   const run = () => {
     for (const id of ids) {
       const before = engine.get(id);
       if (!before || !isOutsideImage(engine, before)) continue;
-      const pieces = clipShapeToRect(before.shape, r);
+      const pieces = clipShapeToRect(before.shape, bounds);
       const [piece] = pieces;
       if (piece && pieces.length === 1) {
         const after = { ...before, shape: piece };
@@ -164,7 +167,8 @@ export function clipToImage(
 const vertexCount = (annotation: Annotation | undefined): number => {
   const shape = annotation?.shape;
   if (!shape) return 0;
-  if (isShapeType(shape, 'polygon')) return shape.rings.reduce((n, r) => n + r.length / 2, 0);
+  if (isShapeType(shape, 'polygon'))
+    return shape.rings.reduce((total, ring) => total + ring.length / 2, 0);
   if (isShapeType(shape, 'polyline')) return shape.points.length / 2;
   return 0;
 };
@@ -176,7 +180,7 @@ export const canSimplify = (annotation: Annotation | undefined) => vertexCount(a
 
 const simplified = (shape: Shape, tolerance: number): Shape => {
   if (isShapeType(shape, 'polygon'))
-    return { ...shape, rings: shape.rings.map((r) => simplifyFlat(r, tolerance, true)) };
+    return { ...shape, rings: shape.rings.map((ring) => simplifyFlat(ring, tolerance, true)) };
   if (isShapeType(shape, 'polyline'))
     return { ...shape, points: simplifyFlat(shape.points, tolerance) };
   return shape;
@@ -200,9 +204,9 @@ export function simplifyShapes(
       if (!before || !canSimplify(before)) continue;
       const shape = simplified(before.shape, tolerance);
       const after = { ...before, shape };
-      const d = vertexCount(before) - vertexCount(after);
-      if (!d) continue;
-      removed += d;
+      const dropped = vertexCount(before) - vertexCount(after);
+      if (!dropped) continue;
+      removed += dropped;
       engine.update(after);
       history?.push({ kind: 'change', before, after });
     }

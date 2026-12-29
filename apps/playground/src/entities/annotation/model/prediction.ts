@@ -1,6 +1,6 @@
 import type { Annotation } from '@annotix/core';
 
-/** What the playground keeps in `data` for a model prediction (annotix never reads it). */
+/** What the playground keeps in `data` for a model prediction (Annotix never reads it). */
 export interface PredictionData {
   prediction: true;
   /** Confidence, 0–1. */

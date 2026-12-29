@@ -41,10 +41,10 @@ describe('style presets', () => {
     });
     const style = resolveStyle(st(box('g', 'cat'), {}));
     expect(style.dash).toBeNull();
-    const p = resolveStyle(st(pred('p', 0.8), {}));
-    expect(p.dash).toEqual([6, 4]);
-    expect(p.fill).toBeNull();
-    expect(p.strokeAlpha).toBeCloseTo(0.8);
+    const resolved = resolveStyle(st(pred('p', 0.8), {}));
+    expect(resolved.dash).toEqual([6, 4]);
+    expect(resolved.fill).toBeNull();
+    expect(resolved.strokeAlpha).toBeCloseTo(0.8);
     expect(st(pred('q', 0.3), {}).visible).toBe(false);
     // Highlighted predictions are not faded.
     expect(resolveStyle(st(pred('p', 0.8), { hovered: true })).strokeAlpha).toBe(1);

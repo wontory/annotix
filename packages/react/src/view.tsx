@@ -9,7 +9,7 @@ import { EngineContext } from './context';
 export interface AnnotixViewProps {
   /**
    * Build the viewport inside the given element. Called once per mount.
-   * e.g. `(el) => createImageViewport({ element: el, source: url })`.
+   * e.g. `(element) => createImageViewport({ element, source: url })`.
    */
   createViewport: (element: HTMLDivElement) => ViewportAdapter | Promise<ViewportAdapter>;
   /** Renderer options. Read once at mount. */
@@ -28,13 +28,23 @@ export interface AnnotixViewProps {
   children?: ReactNode;
 }
 
-export function AnnotixView(props: AnnotixViewProps) {
+export function AnnotixView({
+  createViewport,
+  options,
+  annotations,
+  annotationStyle,
+  onReady,
+  onError,
+  className,
+  style,
+  children,
+}: AnnotixViewProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Annotix>();
-  const latest = useRef(props);
+  const latest = useRef({ createViewport, options, onReady, onError });
   // Latest props for the async setup, without restarting it on every render.
   useLayoutEffect(() => {
-    latest.current = props;
+    latest.current = { createViewport, options, onReady, onError };
   });
 
   useEffect(() => {
@@ -51,8 +61,8 @@ export function AnnotixView(props: AnnotixViewProps) {
         created = instance;
         setEngine(instance);
         latest.current.onReady?.(instance);
-      } catch (err) {
-        if (!cancelled) (latest.current.onError ?? console.error)(err);
+      } catch (error) {
+        if (!cancelled) (latest.current.onError ?? console.error)(error);
       }
     })();
     return () => {
@@ -62,20 +72,20 @@ export function AnnotixView(props: AnnotixViewProps) {
     };
   }, []);
 
-  useAnnotationSync(engine, props.annotations);
+  useAnnotationSync(engine, annotations);
 
   useEffect(() => {
-    if (engine && props.annotationStyle) engine.setStyle(props.annotationStyle);
-  }, [engine, props.annotationStyle]);
+    if (engine && annotationStyle) engine.setStyle(annotationStyle);
+  }, [engine, annotationStyle]);
 
   return (
     <div
       ref={ref}
-      className={props.className}
-      style={{ position: 'relative', overflow: 'hidden', ...props.style }}
+      className={className}
+      style={{ position: 'relative', overflow: 'hidden', ...style }}
     >
       <EngineContext.Provider value={engine ?? null}>
-        {engine ? props.children : null}
+        {engine ? children : null}
       </EngineContext.Provider>
     </div>
   );
@@ -85,13 +95,13 @@ function useAnnotationSync(
   engine: Annotix | undefined,
   list: readonly Annotation[] | undefined,
 ): void {
-  const prev = useRef<Map<string, Annotation> | null>(null);
+  const previous = useRef<Map<string, Annotation> | null>(null);
   useEffect(() => {
     if (!engine || !list) return;
     const next = new Map<string, Annotation>();
     for (const annotation of list) next.set(annotation.id, annotation);
-    const old = prev.current;
-    prev.current = next;
+    const old = previous.current;
+    previous.current = next;
     if (!old) {
       engine.setAnnotations(list);
       return;
@@ -110,6 +120,6 @@ function useAnnotationSync(
     if (changed.length) engine.update(changed);
   }, [engine, list]);
   useEffect(() => {
-    if (!engine) prev.current = null;
+    if (!engine) previous.current = null;
   }, [engine]);
 }

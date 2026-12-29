@@ -1,8 +1,8 @@
 # @annotix/react
 
-React bindings for annotix.
+React bindings for Annotix.
 
-Part of [annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
+Part of [Annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
 
 ```bash
 pnpm add @annotix/core @annotix/pixi @annotix/osd @annotix/react pixi.js openseadragon
@@ -28,8 +28,8 @@ function Viewer({ annotations }) {
 
 function SelectTool() {
   const engine = useAnnotix();
-  useAnnotixEvent(engine, 'pointerdown', (e) => {
-    const [hit] = engine.hitTest(e.image);
+  useAnnotixEvent(engine, 'pointerdown', (event) => {
+    const [hit] = engine.hitTest(event.image);
     engine.setExclusiveState('selected', hit ? [hit.id] : []);
   });
   return null;

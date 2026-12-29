@@ -28,7 +28,7 @@ export interface DecoratorContext {
 
 /**
  * Attach anything to annotations: PixiJS objects (`kind: 'pixi'`) or DOM elements (`kind: 'html'`).
- * You decide what it looks like; annotix decides when it exists:
+ * You decide what it looks like; Annotix decides when it exists:
  * only for visible annotations that pass `minScreenSize`/`filter`, at most `maxCount` at once,
  * created within a per-frame budget and recycled through a pool.
  */
@@ -265,24 +265,24 @@ class Decorator {
   private declutter(transform: ViewTransform): void {
     const opt = typeof this.spec.avoidOverlap === 'object' ? this.spec.avoidOverlap : {};
     const pad = opt.padding ?? 2;
-    const scored: { l: Live; p: number; area: number }[] = [];
+    const scored: { live: Live; priority: number; area: number }[] = [];
     for (const live of this.live.values()) {
       const bounds = this.layer.bounds(live.id);
       const area = bounds ? bounds.width * bounds.height : 0;
-      const p = opt.priority
+      const priority = opt.priority
         ? opt.priority(live.annotation, live.state, this.ctx(live.id, transform))
         : live.state.selected
           ? 2
           : live.state.hovered
             ? 1
             : 0;
-      scored.push({ l: live, p, area });
+      scored.push({ live, priority, area });
     }
-    scored.sort((a, b) => b.p - a.p || b.area - a.area);
+    scored.sort((a, b) => b.priority - a.priority || b.area - a.area);
     const CELL = 64;
     const grid = new Map<number, Rect[]>();
     const key = (cx: number, cy: number) => cx * 100003 + cy;
-    for (const { l: live } of scored) {
+    for (const { live } of scored) {
       if (!live.box) live.box = this.measure(live.view);
       const padded = {
         x: live.sx + live.box.x - pad,
@@ -381,8 +381,9 @@ class Decorator {
       const size = this.eligible(id, transform, visible, minImage);
       if (size !== undefined) scored.push({ id, size });
     }
-    if (scored.length > maxCount) scored.sort((p, q) => q.size - p.size).length = maxCount;
-    this.wanted = scored.map((s) => s.id);
+    if (scored.length > maxCount)
+      scored.sort((first, second) => second.size - first.size).length = maxCount;
+    this.wanted = scored.map((entry) => entry.id);
   }
 
   private ctx(id: string, transform: ViewTransform): DecoratorContext {
@@ -423,12 +424,12 @@ class Decorator {
     let y = sy + (this.spec.offset?.[1] ?? 0);
     const kv = this.spec.keepInView;
     if (kv) {
-      const m = kv === true ? 8 : kv;
+      const margin = kv === true ? 8 : kv;
       if (!live.box) live.box = this.measure(live.view);
       const bounds = live.box;
       // Right/bottom first, so a view larger than the screen sticks to the top-left.
-      x = Math.max(m - bounds.x, Math.min(x, size.width - m - bounds.x - bounds.width));
-      y = Math.max(m - bounds.y, Math.min(y, size.height - m - bounds.y - bounds.height));
+      x = Math.max(margin - bounds.x, Math.min(x, size.width - margin - bounds.x - bounds.width));
+      y = Math.max(margin - bounds.y, Math.min(y, size.height - margin - bounds.y - bounds.height));
     }
     live.sx = Math.round(x);
     live.sy = Math.round(y);
@@ -494,12 +495,13 @@ class Decorator {
 
   destroyAll(): void {
     for (const live of this.live.values()) this.dispose(live.view);
-    for (const v of this.pool) this.dispose(v);
+    for (const view of this.pool) this.dispose(view);
     this.live.clear();
     this.pool = [];
   }
 }
 
+/** Creates, places and reuses the decorator views of the annotations on screen. */
 export class DecoratorLayer {
   /** Screen-space PixiJS decorations. */
   readonly screenContainer = new Container({ label: 'annotix:decorations-screen' });
@@ -550,9 +552,9 @@ export class DecoratorLayer {
   }
 
   get count(): number {
-    let n = 0;
-    for (const decorator of this.decorators.values()) n += decorator.live.size;
-    return n;
+    let count = 0;
+    for (const decorator of this.decorators.values()) count += decorator.live.size;
+    return count;
   }
 
   frame(transform: ViewTransform, visible: Rect, size: Size): boolean {

@@ -63,31 +63,31 @@ interface Frame {
   cy: number;
   hw: number;
   hh: number;
-  r: number;
+  rotation: number;
 }
 
 const RESIZE_CURSORS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
 
-function resizeCursor(sx: number, sy: number, r: number): string {
+function resizeCursor(sx: number, sy: number, rotation: number): string {
   // Direction of the handle from the center, rotated, mapped to the nearest of 4 cursors.
-  const a = Math.atan2(sy, sx) + r;
+  const a = Math.atan2(sy, sx) + rotation;
   const index = Math.round((a / Math.PI) * 4) % 4;
   return RESIZE_CURSORS[(index + 4) % 4] ?? 'move';
 }
 
-const toWorld = (frame: Frame, lx: number, ly: number): Point => {
-  const cos = Math.cos(frame.r);
-  const sin = Math.sin(frame.r);
+function toWorld(frame: Frame, lx: number, ly: number): Point {
+  const cos = Math.cos(frame.rotation);
+  const sin = Math.sin(frame.rotation);
   return [frame.cx + lx * cos - ly * sin, frame.cy + lx * sin + ly * cos];
-};
+}
 
-const toLocal = (frame: Frame, point: Point): [number, number] => {
-  const cos = Math.cos(frame.r);
-  const sin = Math.sin(frame.r);
+function toLocal(frame: Frame, point: Point): [number, number] {
+  const cos = Math.cos(frame.rotation);
+  const sin = Math.sin(frame.rotation);
   const dx = point[0] - frame.cx;
   const dy = point[1] - frame.cy;
   return [dx * cos + dy * sin, -dx * sin + dy * cos];
-};
+}
 
 function frameHandles(frame: Frame, pixel: number, rotatable: boolean): EditHandle[] {
   const out: EditHandle[] = [];
@@ -98,7 +98,7 @@ function frameHandles(frame: Frame, pixel: number, rotatable: boolean): EditHand
         id: `${sx},${sy}`,
         kind: 'resize',
         point: toWorld(frame, sx * frame.hw, sy * frame.hh),
-        cursor: resizeCursor(sx, sy, frame.r),
+        cursor: resizeCursor(sx, sy, frame.rotation),
       });
     }
   if (rotatable)
@@ -114,18 +114,19 @@ function frameHandles(frame: Frame, pixel: number, rotatable: boolean): EditHand
 function dragFrame(frame: Frame, input: DragInput): Frame {
   const { handle } = input;
   if (handle.id === 'rotate') {
-    let r = Math.atan2(input.current[1] - frame.cy, input.current[0] - frame.cx) + Math.PI / 2;
-    if (input.shift) r = Math.round(r / (Math.PI / 12)) * (Math.PI / 12);
-    return { ...frame, r };
+    let rotation =
+      Math.atan2(input.current[1] - frame.cy, input.current[0] - frame.cx) + Math.PI / 2;
+    if (input.shift) rotation = Math.round(rotation / (Math.PI / 12)) * (Math.PI / 12);
+    return { ...frame, rotation };
   }
   const [sx = 0, sy = 0] = handle.id.split(',').map(Number);
   const [px, py] = toLocal(frame, input.current);
   // Each axis: from the anchor (opposite side, or the center with Alt) to the pointer.
-  const axis = (s: number, p: number, half: number): [number, number] => {
-    if (!s) return [0, half];
-    if (input.alt) return [0, Math.abs(p)];
-    const anchor = -s * half;
-    return [(anchor + p) / 2, Math.abs(p - anchor) / 2];
+  const axis = (side: number, pointer: number, half: number): [number, number] => {
+    if (!side) return [0, half];
+    if (input.alt) return [0, Math.abs(pointer)];
+    const anchor = -side * half;
+    return [(anchor + pointer) / 2, Math.abs(pointer - anchor) / 2];
   };
   let [lx, hw] = axis(sx, px, frame.hw);
   let [ly, hh] = axis(sy, py, frame.hh);
@@ -142,7 +143,7 @@ function dragFrame(frame: Frame, input: DragInput): Frame {
     if (!sy) ly = 0;
   }
   const [cx, cy] = toWorld(frame, lx, ly);
-  return { cx, cy, hw, hh, r: frame.r };
+  return { cx, cy, hw, hh, rotation: frame.rotation };
 }
 
 const bboxFrame = (shape: BBoxShape): Frame => ({
@@ -150,7 +151,7 @@ const bboxFrame = (shape: BBoxShape): Frame => ({
   cy: shape.y + shape.height / 2,
   hw: shape.width / 2,
   hh: shape.height / 2,
-  r: shape.rotation ?? 0,
+  rotation: shape.rotation ?? 0,
 });
 
 const fromBBoxFrame = (shape: BBoxShape, frame: Frame): BBoxShape => ({
@@ -159,7 +160,7 @@ const fromBBoxFrame = (shape: BBoxShape, frame: Frame): BBoxShape => ({
   y: frame.cy - frame.hh,
   width: frame.hw * 2,
   height: frame.hh * 2,
-  ...(frame.r || shape.rotation !== undefined ? { rotation: frame.r } : {}),
+  ...(frame.rotation || shape.rotation !== undefined ? { rotation: frame.rotation } : {}),
 });
 
 const frameOutline = (frame: Frame): Point[] => [
@@ -180,7 +181,7 @@ const ellipseFrame = (shape: EllipseShape): Frame => ({
   cy: shape.cy,
   hw: shape.rx,
   hh: shape.ry,
-  r: shape.rotation ?? 0,
+  rotation: shape.rotation ?? 0,
 });
 
 export const ellipseRule: EditRule<EllipseShape> = {
@@ -193,7 +194,7 @@ export const ellipseRule: EditRule<EllipseShape> = {
       cy: frame.cy,
       rx: frame.hw,
       ry: frame.hh,
-      ...(frame.r || shape.rotation !== undefined ? { rotation: frame.r } : {}),
+      ...(frame.rotation || shape.rotation !== undefined ? { rotation: frame.rotation } : {}),
     };
   },
   translate: (shape, dx, dy) => ({ ...shape, cx: shape.cx + dx, cy: shape.cy + dy }),
@@ -203,7 +204,7 @@ export const ellipseRule: EditRule<EllipseShape> = {
 // ---------- point lists (polygon, polyline, keypoints) ----------
 
 const moveFlat = (points: readonly number[], dx: number, dy: number) =>
-  points.map((v, i) => (i % 2 === 0 ? v + dx : v + dy));
+  points.map((value, i) => (i % 2 === 0 ? value + dx : value + dy));
 
 function flatBounds(lists: readonly (readonly number[])[]) {
   let x0 = Infinity;
@@ -263,7 +264,7 @@ function scaleLists<T extends readonly (readonly number[])[]>(
     ky = k;
   }
   return lists.map((points) =>
-    points.map((v, i) => (i % 2 === 0 ? ax + (v - ax) * kx : ay + (v - ay) * ky)),
+    points.map((value, i) => (i % 2 === 0 ? ax + (value - ax) * kx : ay + (value - ay) * ky)),
   );
 }
 
@@ -275,8 +276,8 @@ function vertexHandles(
 ): EditHandle[] {
   const out: EditHandle[] = [];
   lists.forEach((points, ri) => {
-    const n = points.length / 2;
-    for (let i = 0; i < n; i++)
+    const count = points.length / 2;
+    for (let i = 0; i < count; i++)
       out.push({
         id: `v:${ri}:${i}`,
         kind: 'vertex',
@@ -284,9 +285,9 @@ function vertexHandles(
         cursor: 'move',
       });
     if (!insert) return;
-    const segs = closed ? n : n - 1;
+    const segs = closed ? count : count - 1;
     for (let i = 0; i < segs; i++) {
-      const j = (i + 1) % n;
+      const j = (i + 1) % count;
       const ax = points[i * 2] ?? 0;
       const ay = points[i * 2 + 1] ?? 0;
       const bx = points[j * 2] ?? 0;
@@ -308,8 +309,8 @@ function dragVertexLists(lists: readonly (readonly number[])[], input: DragInput
   const [kind, ris, is] = input.handle.id.split(':');
   const ri = Number(ris);
   const i = Number(is);
-  return lists.map((points, r) => {
-    if (r !== ri) return points.slice();
+  return lists.map((points, index) => {
+    if (index !== ri) return points.slice();
     const out = points.slice();
     if (kind === 'v') {
       out[i * 2] = input.current[0];
@@ -337,8 +338,8 @@ function removeVertex(
   const i = Number(is);
   const ring = lists[ri];
   if (!ring || ring.length / 2 <= min) return undefined;
-  return lists.map((points, r) =>
-    r === ri ? points.filter((_, k) => k >> 1 !== i) : points.slice(),
+  return lists.map((points, index) =>
+    index === ri ? points.filter((_, k) => k >> 1 !== i) : points.slice(),
   );
 }
 
@@ -351,7 +352,10 @@ export const polygonRule: EditRule<PolygonShape> = {
     ...shape,
     rings: dragLists(shape.rings, input),
   }),
-  translate: (shape, dx, dy) => ({ ...shape, rings: shape.rings.map((r) => moveFlat(r, dx, dy)) }),
+  translate: (shape, dx, dy) => ({
+    ...shape,
+    rings: shape.rings.map((ring) => moveFlat(ring, dx, dy)),
+  }),
   remove: (shape, handle) => {
     const rings = removeVertex(shape.rings, handle, 3);
     return rings && { ...shape, rings };
@@ -370,14 +374,14 @@ export const polylineRule: EditRule<PolylineShape> = {
   }),
   translate: (shape, dx, dy) => ({ ...shape, points: moveFlat(shape.points, dx, dy) }),
   remove: (shape, handle) => {
-    const r = removeVertex([shape.points], handle, 2);
-    return r && { ...shape, points: r[0] ?? [] };
+    const rest = removeVertex([shape.points], handle, 2);
+    return rest && { ...shape, points: rest[0] ?? [] };
   },
   frame: (shape) => boundsFrame([shape.points]),
 };
 
 /** COCO visibility of keypoint `i` (2 = visible when not given). */
-const vis = (shape: KeypointsShape, i: number) => shape.visibility?.[i] ?? 2;
+const visibilityAt = (shape: KeypointsShape, i: number) => shape.visibility?.[i] ?? 2;
 
 /**
  * Keypoints keep their count (skeleton edges index them), so "remove" (Alt+click or
@@ -387,19 +391,19 @@ const vis = (shape: KeypointsShape, i: number) => shape.visibility?.[i] ?? 2;
 export const keypointsRule: EditRule<KeypointsShape> = {
   handles: (shape, ctx) => [
     ...vertexHandles([shape.points], false, false, ctx.pixel).map((handle, i) => {
-      const v = vis(shape, i);
-      return v === 2
+      const visibility = visibilityAt(shape, i);
+      return visibility === 2
         ? handle
-        : { ...handle, look: v === 1 ? ('faded' as const) : ('hollow' as const) };
+        : { ...handle, look: visibility === 1 ? ('faded' as const) : ('hollow' as const) };
     }),
     ...scaleHandles([shape.points]),
   ],
   remove: (shape, handle) => {
-    const m = /^v:0:(\d+)$/.exec(handle.id);
-    if (!m) return undefined;
-    const i = Number(m[1]);
-    const n = shape.points.length / 2;
-    const visibility = Array.from({ length: n }, (_, k) => vis(shape, k));
+    const match = /^v:0:(\d+)$/.exec(handle.id);
+    if (!match) return undefined;
+    const i = Number(match[1]);
+    const count = shape.points.length / 2;
+    const visibility = Array.from({ length: count }, (_, k) => visibilityAt(shape, k));
     visibility[i] = ((visibility[i] ?? 0) + 2) % 3; // 2 → 1 → 0 → 2
     return { ...shape, visibility };
   },

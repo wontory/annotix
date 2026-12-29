@@ -83,7 +83,7 @@ describe('AnnotixView', () => {
   });
 
   it('sends only what changed between two lists', async () => {
-    const [annotation, item, c] = [box('a'), box('b'), box('c')];
+    const [annotation, item, third] = [box('a'), box('b'), box('c')];
     const show = (list: Annotation[]) => (
       <AnnotixView createViewport={() => viewport} annotations={list} />
     );
@@ -91,9 +91,9 @@ describe('AnnotixView', () => {
     await waitFor(() => expect(engine.setAnnotations).toHaveBeenCalledWith([annotation, item]));
 
     const moved = box('b');
-    view.rerender(show([moved, c]));
+    view.rerender(show([moved, third]));
     expect(engine.remove).toHaveBeenCalledWith(['a']);
-    expect(engine.add).toHaveBeenCalledWith([c]);
+    expect(engine.add).toHaveBeenCalledWith([third]);
     expect(engine.update).toHaveBeenCalledWith([moved]);
     expect(engine.setAnnotations).toHaveBeenCalledOnce();
   });

@@ -1,7 +1,7 @@
 {
   "name": "@annotix/edit",
   "version": "0.1.0",
-  "description": "Optional transform handles for annotix: resize, rotate, move and vertex editing.",
+  "description": "Optional transform handles for Annotix: resize, rotate, move and vertex editing.",
   "keywords": [
     "annotation",
     "annotix",

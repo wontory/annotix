@@ -10,7 +10,7 @@ export function useFontsReady(faces: readonly string[], text?: string): boolean 
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let live = true;
-    Promise.all(key.split('|').map((f) => document.fonts.load(f, text)))
+    Promise.all(key.split('|').map((face) => document.fonts.load(face, text)))
       // A missing font is no reason to show no labels: draw with the fallback.
       .catch(() => undefined)
       .then(() => live && setReady(true));

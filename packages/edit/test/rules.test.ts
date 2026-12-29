@@ -61,8 +61,8 @@ describe('bbox rule', () => {
   it('rotates, snapping with shift', () => {
     const shape = bboxRule.drag(box, input('rotate', 'rotate', [150, 25]));
     expect(shape.rotation).toBeCloseTo(Math.PI / 2);
-    const s = bboxRule.drag(box, input('rotate', 'rotate', [60, -100], { shift: true }));
-    expect(((s.rotation ?? 0) / (Math.PI / 12)) % 1).toBeCloseTo(0);
+    const snapped = bboxRule.drag(box, input('rotate', 'rotate', [60, -100], { shift: true }));
+    expect(((snapped.rotation ?? 0) / (Math.PI / 12)) % 1).toBeCloseTo(0);
   });
   it('resizes in the rotated frame', () => {
     const rotated: BBoxShape = { ...box, rotation: Math.PI / 2 };
@@ -77,9 +77,9 @@ describe('bbox rule', () => {
 describe('ellipse rule', () => {
   it('resizes radii', () => {
     const shape: EllipseShape = { type: 'ellipse', cx: 0, cy: 0, rx: 10, ry: 5 };
-    const r = ellipseRule.drag(shape, input('1,0', 'resize', [30, 0]));
-    expect(r.rx).toBeCloseTo(20);
-    expect(r.cx).toBeCloseTo(10);
+    const resized = ellipseRule.drag(shape, input('1,0', 'resize', [30, 0]));
+    expect(resized.rx).toBeCloseTo(20);
+    expect(resized.cx).toBeCloseTo(10);
   });
 });
 

@@ -15,12 +15,15 @@ export interface WandReply {
 let snap: (WandSnap & { gen: number }) | undefined;
 
 addEventListener('message', (event: MessageEvent<WandRequest>) => {
-  const m = event.data;
-  if (m.type === 'snap') {
-    snap = m;
+  const message = event.data;
+  if (message.type === 'snap') {
+    snap = message;
     return;
   }
-  const polys = snap && snap.gen === m.gen ? wandRegion(snap, m.x, m.y, m.tol) : undefined;
-  const reply: WandReply = { id: m.id, polys };
+  const polys =
+    snap && snap.gen === message.gen
+      ? wandRegion(snap, message.x, message.y, message.tol)
+      : undefined;
+  const reply: WandReply = { id: message.id, polys };
   postMessage(reply);
 });

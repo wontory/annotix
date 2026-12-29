@@ -121,25 +121,33 @@ export function ToolRail({ tool, onTool }: { tool: ToolId; onTool: (tool: ToolId
 export interface ToolOptionsProps {
   tool: ToolId;
   brushSize: number;
-  onBrushSize: (n: number) => void;
+  onBrushSize: (size: number) => void;
   wandTolerance: number;
-  onWandTolerance: (n: number) => void;
+  onWandTolerance: (tolerance: number) => void;
   keepInImage: boolean;
   onKeepInImage: (on: boolean) => void;
 }
 
 /** The bar over the viewer: what the current tool does and its settings. */
-export function ToolOptions(props: ToolOptionsProps) {
-  const current = TOOLS.find((x) => x.id === props.tool);
-  const hint = hintFor(props.tool);
+export function ToolOptions({
+  tool,
+  brushSize,
+  onBrushSize,
+  wandTolerance,
+  onWandTolerance,
+  keepInImage,
+  onKeepInImage,
+}: ToolOptionsProps) {
+  const current = TOOLS.find((item) => item.id === tool);
+  const hint = hintFor(tool);
   return (
     <div className={s.bar} role="toolbar" aria-label="Tool options">
       <span className={s.name}>
-        <Icon name={props.tool} />
+        <Icon name={tool} />
         {current?.label}
         <Kbd>{current?.key.toUpperCase()}</Kbd>
       </span>
-      {(props.tool === 'brush' || props.tool === 'eraser') && (
+      {(tool === 'brush' || tool === 'eraser') && (
         <Slider
           inline
           size="sm"
@@ -147,12 +155,12 @@ export function ToolOptions(props: ToolOptionsProps) {
           label="Size"
           min={2}
           max={200}
-          value={props.brushSize}
-          format={(v) => `${v}px`}
-          onValueChange={props.onBrushSize}
+          value={brushSize}
+          format={(value) => `${value}px`}
+          onValueChange={onBrushSize}
         />
       )}
-      {props.tool === 'wand' && (
+      {tool === 'wand' && (
         <Slider
           inline
           size="sm"
@@ -160,18 +168,18 @@ export function ToolOptions(props: ToolOptionsProps) {
           label="Color tolerance"
           min={1}
           max={60}
-          value={props.wandTolerance}
-          format={(v) => `${v}%`}
-          onValueChange={props.onWandTolerance}
+          value={wandTolerance}
+          format={(value) => `${value}%`}
+          onValueChange={onWandTolerance}
         />
       )}
-      {DRAWS.has(props.tool) && (
-        <Switch size="sm" checked={props.keepInImage} onCheckedChange={props.onKeepInImage}>
+      {DRAWS.has(tool) && (
+        <Switch size="sm" checked={keepInImage} onCheckedChange={onKeepInImage}>
           Keep inside the image
         </Switch>
       )}
       <Separator orientation="vertical" />
-      <p className={`hint ${s.hint}`} title={hint}>
+      <p className={s.hint} title={hint}>
         {hint}
       </p>
     </div>

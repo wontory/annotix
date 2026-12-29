@@ -5,48 +5,48 @@
 export function rleEncode(data: Uint8Array): Uint8Array {
   // Worst case is 1 value byte + up to 3 varint bytes per run; grow if needed.
   let out = new Uint8Array(Math.min(data.length * 2, 4096));
-  let o = 0;
-  const ensure = (n: number) => {
-    if (o + n <= out.length) return;
-    const next = new Uint8Array(Math.max(out.length * 2, o + n));
-    next.set(out.subarray(0, o));
+  let end = 0;
+  const ensure = (extra: number) => {
+    if (end + extra <= out.length) return;
+    const next = new Uint8Array(Math.max(out.length * 2, end + extra));
+    next.set(out.subarray(0, end));
     out = next;
   };
   let i = 0;
-  const n = data.length;
+  const length = data.length;
   const words = wordView(data);
-  while (i < n) {
-    const v = data[i] ?? 0;
-    const j = runEnd(data, i + 1, v, words);
-    let len = j - i;
+  while (i < length) {
+    const value = data[i] ?? 0;
+    const j = runEnd(data, i + 1, value, words);
+    let length = j - i;
     ensure(6);
-    out[o++] = v;
-    while (len >= 0x80) {
-      out[o++] = (len & 0x7f) | 0x80;
-      len >>>= 7;
+    out[end++] = value;
+    while (length >= 0x80) {
+      out[end++] = (length & 0x7f) | 0x80;
+      length >>>= 7;
     }
-    out[o++] = len;
+    out[end++] = length;
     i = j;
   }
-  return out.slice(0, o);
+  return out.slice(0, end);
 }
 
 /** Decodes into `out` (must have the original length). */
 export function rleDecode(rle: Uint8Array, out: Uint8Array): Uint8Array {
   let i = 0;
-  let o = 0;
+  let end = 0;
   while (i < rle.length) {
-    const v = rle[i++] ?? 0;
-    let len = 0;
+    const value = rle[i++] ?? 0;
+    let length = 0;
     let shift = 0;
     let b: number;
     do {
       b = rle[i++] ?? 0;
-      len |= (b & 0x7f) << shift;
+      length |= (b & 0x7f) << shift;
       shift += 7;
     } while (b & 0x80);
-    out.fill(v, o, o + len);
-    o += len;
+    out.fill(value, end, end + length);
+    end += length;
   }
   return out;
 }
@@ -54,45 +54,45 @@ export function rleDecode(rle: Uint8Array, out: Uint8Array): Uint8Array {
 /** Value at `index` without decoding the whole buffer. */
 export function rleValueAt(rle: Uint8Array, index: number): number {
   let i = 0;
-  let o = 0;
+  let end = 0;
   while (i < rle.length) {
-    const v = rle[i++] ?? 0;
-    let len = 0;
+    const value = rle[i++] ?? 0;
+    let length = 0;
     let shift = 0;
     let b: number;
     do {
       b = rle[i++] ?? 0;
-      len |= (b & 0x7f) << shift;
+      length |= (b & 0x7f) << shift;
       shift += 7;
     } while (b & 0x80);
-    if (index < o + len) return v;
-    o += len;
+    if (index < end + length) return value;
+    end += length;
   }
   return 0;
 }
 
 /**
- * End of the run of `v` starting before `from`: the first index whose byte differs (or the
+ * End of the run of `value` starting before `from`: the first index whose byte differs (or the
  * length). Long runs are compared 4 bytes at a time.
  */
 export function runEnd(
   data: Uint8Array,
   from: number,
-  v: number,
+  value: number,
   /** A Uint32Array view of `data` (byteOffset % 4 === 0), reused across calls. */
   words: Uint32Array | undefined = wordView(data),
 ): number {
-  const n = data.length;
+  const length = data.length;
   let j = from;
-  while (j < n && j & 3 && data[j] === v) j++;
-  if (j >= n || data[j] !== v) return j;
+  while (j < length && j & 3 && data[j] === value) j++;
+  if (j >= length || data[j] !== value) return j;
   if (words) {
-    const pattern = (v * 0x01010101) >>> 0;
-    let w = j >> 2;
-    while (w < words.length && words[w] === pattern) w++;
-    j = w << 2;
+    const pattern = (value * 0x01010101) >>> 0;
+    let word = j >> 2;
+    while (word < words.length && words[word] === pattern) word++;
+    j = word << 2;
   }
-  while (j < n && data[j] === v) j++;
+  while (j < length && data[j] === value) j++;
   return j;
 }
 

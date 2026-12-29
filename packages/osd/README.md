@@ -1,8 +1,8 @@
 # @annotix/osd
 
-OpenSeadragon viewport adapter for annotix.
+OpenSeadragon viewport adapter for Annotix.
 
-Part of [annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
+Part of [Annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
 
 ```bash
 pnpm add @annotix/core @annotix/pixi @annotix/osd pixi.js openseadragon

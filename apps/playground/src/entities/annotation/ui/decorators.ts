@@ -3,7 +3,7 @@ import type { Annotation, MaskData } from '@annotix/core';
 import { textLabel } from '@annotix/pixi';
 import type { HtmlDecoratorSpec, PixiDecoratorSpec } from '@annotix/pixi';
 
-import { css, cx } from '#styled-system/css/index.js';
+import { css } from '#styled-system/css/index.js';
 
 import { buttonClass, cardClass } from '@/shared/ui';
 
@@ -23,8 +23,12 @@ export function area(annotation: Annotation): number {
   return shapeArea(shape);
 }
 
-const fmt = (n: number) =>
-  n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : n.toFixed(0);
+const formatAmount = (value: number) =>
+  value >= 1e6
+    ? `${(value / 1e6).toFixed(1)}M`
+    : value >= 1e3
+      ? `${(value / 1e3).toFixed(1)}k`
+      : value.toFixed(0);
 
 /** The UI font, for text drawn on the canvas. Load it before adding the tag (see `LABEL_FONTS`). */
 const LABEL_FONT = '"Noto Sans", sans-serif';
@@ -33,7 +37,7 @@ const LABEL_FONT = '"Noto Sans", sans-serif';
 export const LABEL_FONTS = ['400 12px "Noto Sans"', '700 12px "Noto Sans"'] as const;
 
 /** Every character the info tag can draw. */
-export const LABEL_TEXT = `${CLASSES.map((c) => c.name).join('')}0123456789.kM px² · Locked`;
+export const LABEL_TEXT = `${CLASSES.map((labelClass) => labelClass.name).join('')}0123456789.kM px² · Locked`;
 
 /** Always-on info tag drawn with GPU bitmap text: cheap enough for hundreds on screen. */
 export function infoTag(look: 'badge' | 'outline', declutter = true): PixiDecoratorSpec {
@@ -45,8 +49,8 @@ export function infoTag(look: 'badge' | 'outline', declutter = true): PixiDecora
     minScreenSize: 56,
     maxCount: 400,
     text: (annotation, state) => {
-      const ar = area(annotation);
-      return `${className(annotation.classId)}${ar ? ` · ${fmt(ar)}px²` : ''}${state.locked ? ' · Locked' : ''}`;
+      const size = area(annotation);
+      return `${className(annotation.classId)}${size ? ` · ${formatAmount(size)}px²` : ''}${state.locked ? ' · Locked' : ''}`;
     },
     // Badge: class-colored chip (inverted when selected). Outline: bare text that reads on any image.
     background:
@@ -63,16 +67,13 @@ export function infoTag(look: 'badge' | 'outline', declutter = true): PixiDecora
 }
 
 const cardStyle = {
-  root: cx(
-    'card',
-    cardClass({
-      gap: 'gap.related',
-      minWidth: 'surface.overlayMin',
-      padding: 'padding.overlay',
-      boxShadow: 'overlay',
-      fontVariantNumeric: 'tabular-nums',
-    }),
-  ),
+  root: cardClass({
+    gap: 'gap.related',
+    minWidth: 'surface.overlayMin',
+    padding: 'padding.overlay',
+    boxShadow: 'overlay',
+    fontVariantNumeric: 'tabular-nums',
+  }),
   rows: css({
     display: 'grid',
     gridTemplateColumns: 'auto minmax(0, 1fr)',
@@ -101,7 +102,7 @@ const cardStyle = {
 const actionClass = buttonClass('outline', 'neutral', 'xs');
 const dangerClass = buttonClass('outline', 'danger', 'xs');
 
-/** A rich DOM card for the selected annotation only: full freedom (HTML/CSS, buttons). */
+/** What the buttons of the selection card do. */
 export interface CardActions {
   onDelete(id: string): void;
   onFront(id: string): void;
@@ -122,6 +123,7 @@ export interface CardActions {
   vertexCount?(annotation: Annotation): number;
 }
 
+/** A rich DOM card for the selected annotation only: full freedom (HTML/CSS, buttons). */
 export function selectionCard(
   actions: CardActions,
   enabled: () => boolean = () => true,
@@ -144,46 +146,46 @@ export function selectionCard(
     },
     update(element, annotation, state, ctx) {
       element.innerHTML = '';
-      const locked = !!state.locked;
+      const locked = state.locked === true;
       const rows: [string, string][] = [
         ['ID', annotation.id],
         ['Class', className(annotation.classId)],
         ['Shape', annotation.shape.type],
         // Lines have no area: show their length instead.
         annotation.shape.type === 'polyline'
-          ? ['Length', `${fmt(shapeLength(annotation.shape))} px`]
-          : ['Area', `${fmt(area(annotation))} px²`],
+          ? ['Length', `${formatAmount(shapeLength(annotation.shape))} px`]
+          : ['Area', `${formatAmount(area(annotation))} px²`],
         ['Size', `${ctx.bounds.width.toFixed(0)} × ${ctx.bounds.height.toFixed(0)}`],
       ];
-      const nv = actions.vertexCount?.(annotation) ?? 0;
-      if (nv) rows.push(['Vertices', nv.toLocaleString()]);
+      const vertices = actions.vertexCount?.(annotation) ?? 0;
+      if (vertices) rows.push(['Vertices', vertices.toLocaleString()]);
       if (actions.isOutside?.(annotation)) rows.push(['Warning', 'Outside the image']);
       if (locked) rows.push(['Status', 'Locked (no edits)']);
       const list = document.createElement('dl');
       list.className = cardStyle.rows;
-      for (const [k, v] of rows) {
+      for (const [label, value] of rows) {
         const node = document.createElement('dt');
         const dd = document.createElement('dd');
         node.className = cardStyle.key;
         dd.className = cardStyle.value;
-        if (k === 'Warning' || k === 'Status') dd.dataset.warn = '';
-        node.textContent = k;
-        dd.textContent = v;
+        if (label === 'Warning' || label === 'Status') dd.dataset.warn = '';
+        node.textContent = label;
+        dd.textContent = value;
         list.append(node, dd);
       }
       element.appendChild(list);
       const bar = document.createElement('nav');
       bar.className = cardStyle.actions;
       const button = (label: string, title: string, fn: () => void, danger = false) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = danger ? dangerClass : actionClass;
-        btn.textContent = label;
-        btn.title = title;
+        const control = document.createElement('button');
+        control.type = 'button';
+        control.className = danger ? dangerClass : actionClass;
+        control.textContent = label;
+        control.title = title;
         // Keep the viewer from panning when the button is pressed.
-        btn.addEventListener('pointerdown', (event) => event.stopPropagation());
-        btn.addEventListener('click', fn);
-        bar.appendChild(btn);
+        control.addEventListener('pointerdown', (event) => event.stopPropagation());
+        control.addEventListener('click', fn);
+        bar.appendChild(control);
       };
       if (actions.onLock)
         button(locked ? 'Unlock' : 'Lock', 'Lock against edits (L)', () =>
@@ -200,7 +202,7 @@ export function selectionCard(
           button('To polygon', 'Trace the mask outline into polygons', () =>
             actions.onToPolygon?.(annotation.id),
           );
-        if (actions.onSimplify && nv > 8)
+        if (actions.onSimplify && vertices > 8)
           button('Simplify', 'Drop vertices that bend less than 1.5 px on screen', () =>
             actions.onSimplify?.(annotation.id),
           );

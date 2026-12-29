@@ -62,24 +62,22 @@ const s = {
   subtitle: css({ margin: 'padding.none', textStyle: 'title.xs', color: 'fg.neutral.muted' }),
 };
 
-/** Summary of a multi-selection: counts per class, relabel and delete in one go. */
-export function SelectionSummary({
-  engine,
-  history,
-  masks,
-}: {
+export interface SelectionSummaryProps {
   engine: Annotix | undefined;
   history: History | undefined;
   masks: Map<string, MaskData>;
-}) {
+}
+
+/** Summary of a multi-selection: counts per class, relabel and delete in one go. */
+export function SelectionSummary({ engine, history, masks }: SelectionSummaryProps) {
   const ids = useAnnotixSelection(engine);
   // Re-render when locks change too (the lock buttons and counts depend on them).
   useAnnotixSelection(engine, 'locked');
   if (!engine || ids.length < 2) return null;
-  const per = new Map<string, number>();
+  const countByClass = new Map<string, number>();
   for (const id of ids) {
-    const c = engine.get(id)?.classId ?? '';
-    per.set(c, (per.get(c) ?? 0) + 1);
+    const classId = engine.get(id)?.classId ?? '';
+    countByClass.set(classId, (countByClass.get(classId) ?? 0) + 1);
   }
   const group = (fn: () => void) => (history ? history.group(fn) : fn());
   const free = unlocked(engine, ids);
@@ -109,7 +107,7 @@ export function SelectionSummary({
     .map((id) => engine.get(id))
     .filter(
       (annotation): annotation is Annotation =>
-        !!annotation && shapeToRings(annotation.shape) !== undefined,
+        annotation !== undefined && shapeToRings(annotation.shape) !== undefined,
     )
     .sort((a, b) => shapeArea(b.shape) - shapeArea(a.shape));
   const combine = (op: 'union' | 'subtract' | 'intersect') =>
@@ -123,7 +121,7 @@ export function SelectionSummary({
       else {
         out = [rings(base)];
         for (const annotation of rest)
-          out = out.flatMap((p) => polygonIntersection(p, rings(annotation)));
+          out = out.flatMap((polygon) => polygonIntersection(polygon, rings(annotation)));
       }
       const stamp = Date.now().toString(36);
       const made: Annotation[] = out.map((poly, i) => ({
@@ -153,23 +151,26 @@ export function SelectionSummary({
       }
     >
       <div className={s.bars}>
-        {CLASSES.map((c) => {
-          const n = per.get(c.id) ?? 0;
+        {CLASSES.map((labelClass) => {
+          const count = countByClass.get(labelClass.id) ?? 0;
           return (
             <button
-              key={c.id}
+              key={labelClass.id}
               type="button"
               className={s.bar}
-              title={`Change all to ${c.name}`}
-              onClick={() => relabel(c.id)}
+              title={`Change all to ${labelClass.name}`}
+              onClick={() => relabel(labelClass.id)}
             >
-              <span className={s.swatch} style={{ background: hex(c.color) }} />
-              {c.name}
+              <span className={s.swatch} style={{ background: hex(labelClass.color) }} />
+              {labelClass.name}
               <span
                 className={s.fill}
-                style={{ width: `${(n / ids.length) * 100}%`, background: hex(c.color) }}
+                style={{
+                  width: `${(count / ids.length) * 100}%`,
+                  background: hex(labelClass.color),
+                }}
               />
-              <Kbd className={s.end}>{n}</Kbd>
+              <Kbd className={s.end}>{count}</Kbd>
             </button>
           );
         })}
@@ -181,7 +182,8 @@ export function SelectionSummary({
         <Button
           onClick={() =>
             group(() => {
-              for (const c of engine.bringToFront(ids)) history?.push({ kind: 'change', ...c });
+              for (const change of engine.bringToFront(ids))
+                history?.push({ kind: 'change', ...change });
             })
           }
         >
@@ -190,7 +192,8 @@ export function SelectionSummary({
         <Button
           onClick={() =>
             group(() => {
-              for (const c of engine.sendToBack(ids)) history?.push({ kind: 'change', ...c });
+              for (const change of engine.sendToBack(ids))
+                history?.push({ kind: 'change', ...change });
             })
           }
         >

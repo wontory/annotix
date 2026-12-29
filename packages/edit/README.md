@@ -1,8 +1,8 @@
 # @annotix/edit
 
-Optional transform handles for annotix: resize, rotate, move and vertex editing.
+Optional transform handles for Annotix: resize, rotate, move and vertex editing.
 
-Part of [annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
+Part of [Annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
 
 ```bash
 pnpm add @annotix/core @annotix/pixi @annotix/edit pixi.js

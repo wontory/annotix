@@ -1,10 +1,10 @@
 <img src="apps/playground/public/logo.svg" width="64" height="64" alt="" />
 
-# annotix
+# Annotix
 
 [![CI](https://github.com/wontory/annotix/actions/workflows/ci.yml/badge.svg)](https://github.com/wontory/annotix/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/@annotix/core)](https://www.npmjs.com/package/@annotix/core) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-A rendering engine that **draws** deep-learning annotations fast on top of large, high-resolution images. It renders with PixiJS v8 and shows gigapixel images through OpenSeadragon. Drawing tools, data storage, undo, shortcuts, UI and format conversion belong to your app; annotix gives you the building blocks for them.
+A rendering engine that **draws** deep-learning annotations fast on top of large, high-resolution images. It renders with PixiJS v8 and shows gigapixel images through OpenSeadragon. Drawing tools, data storage, undo, shortcuts, UI and format conversion belong to your app; Annotix gives you the building blocks for them.
 
 **[Demo](https://annotix-playground.vercel.app)** · [Documentation](#documentation) · [Packages](#packages)
 
@@ -47,40 +47,40 @@ import OpenSeadragon from 'openseadragon';
 const viewer = OpenSeadragon({ element, tileSources: '/slide.dzi' });
 const engine = await createAnnotix({ viewport: await createOsdViewport(viewer) });
 
-// You own the data; tell annotix only what changed.
+// You own the data; tell Annotix only what changed.
 engine.setAnnotations(list); // bulk load
-engine.add(a);
-engine.update(a);
+engine.add(annotation);
+engine.update(annotation);
 engine.remove(id);
 
 // Style: anything per class and state
-engine.setStyle((a, s) => ({
-  stroke: colors[a.classId],
-  strokeWidth: s.selected ? 3 : 1.5,
-  fill: colors[a.classId],
-  fillAlpha: s.hovered ? 0.3 : 0.1,
+engine.setStyle((annotation, state) => ({
+  stroke: colors[annotation.classId],
+  strokeWidth: state.selected ? 3 : 1.5,
+  fill: colors[annotation.classId],
+  fillAlpha: state.hovered ? 0.3 : 0.1,
 }));
 
 // Tools are yours to build
-engine.on('pointerdown', (e) => {
-  const [hit] = engine.hitTest(e.image);
+engine.on('pointerdown', (event) => {
+  const [hit] = engine.hitTest(event.image);
   if (hit) {
-    e.preventNavigation(); // this drag belongs to my tool, not to panning
+    event.preventNavigation(); // this drag belongs to my tool, not to panning
     engine.setExclusiveState('selected', [hit.id]);
   }
 });
 
-// Masks: the data is yours, annotix redraws only the tiles that changed
-const mask = new MaskData(viewer.world.getItemAt(0).getContentSize());
+// Masks: the data is yours, Annotix redraws only the tiles that changed
+const mask = new MaskData(engine.viewport.imageSize);
 engine.addMask('tumor', mask, { color: 0xff5c5c, alpha: 0.45 });
-const rec = mask.record(); // record for undo
+const recorder = mask.record(); // record for undo
 mask.paintStroke(x0, y0, x1, y1, radius);
-history.push(rec.end()); // later: mask.applyPatch(patch, 'undo')
+history.push(recorder.end()); // later: mask.applyPatch(patch, 'undo')
 ```
 
 ## Playground
 
-A full annotation app lives in [`apps/playground`](apps/playground) and runs at [annotix-playground.vercel.app](https://annotix-playground.vercel.app). It covers drawing and editing tools, masks, a magic wand, prediction comparison, COCO import/export and a load test of up to 300k annotations, using only the public annotix API.
+A full annotation app lives in [`apps/playground`](apps/playground) and runs at [annotix-playground.vercel.app](https://annotix-playground.vercel.app). It covers drawing and editing tools, masks, a magic wand, prediction comparison, COCO import/export and a load test of up to 300k annotations, using only the public Annotix API.
 
 The tiles of its default image are not in the repository. Create them once:
 
@@ -93,7 +93,7 @@ pnpm --filter @annotix/playground prepare:image   # downloads from Wikimedia and
 - [Guide](docs/guide.md): the full API by topic
   - [styles](docs/guide.md#style-presets-ground-truth-vs-predictions-onion-skin), [masks](docs/guide.md#masks-as-objects), [custom shapes](docs/guide.md#extending), [decorators](docs/guide.md#decorators-attach-anything-to-annotations), [edit handles](docs/guide.md#edit-handles-annotixedit), [events](docs/guide.md#events)
   - [view and stacking order](docs/guide.md#view-image-adjustments-guides-stacking-order), [minimap](docs/guide.md#minimap), [screenshots](docs/guide.md#screenshots), [shape math](docs/guide.md#shape-math-annotixcore), [React](docs/guide.md#react)
-- [Architecture](docs/architecture.md): layers, what happens in a frame, and how it stays fast
+- [Architecture](docs/architecture.md): layers, what happens in a frame and how it stays fast
 - [Benchmarks](docs/benchmarks/README.md)
 - [Playground](apps/playground/README.md): images, features and code structure of the example app
 
@@ -110,13 +110,13 @@ pnpm bench         # benchmarks (supports --quick: pnpm --filter @annotix/benchm
 pnpm dev           # playground
 ```
 
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat: ...`, `fix: ...`, `docs: ...`). On commit, lefthook runs oxfmt, oxlint, tsc, and commitlint.
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat: ...`, `fix: ...`, `docs: ...`). On commit, lefthook runs oxfmt, oxlint, tsc and commitlint.
 
 ## Releasing
 
 Packages are versioned with [Changesets](https://github.com/changesets/changesets). All `@annotix/*` packages share one version.
 
-1. Run `pnpm changeset` in your branch, pick the bump, and commit the generated file with your change.
+1. Run `pnpm changeset` in your branch, pick the bump and commit the generated file with your change.
 2. When it lands on `main`, the Release workflow opens a `chore: version packages` pull request that bumps versions and updates the changelogs.
 3. Merging that pull request publishes the new versions to npm through trusted publishing and creates the git tags and GitHub releases.
 

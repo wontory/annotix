@@ -33,9 +33,9 @@ function grain(x: number, y: number, imgPerPx: number): number {
   if (imgPerPx > cell) return 0.5;
   const gx = Math.floor(x / cell);
   const gy = Math.floor(y / cell);
-  let h = (gx * 374761393 + gy * 668265263) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  let hash = (gx * 374761393 + gy * 668265263) | 0;
+  hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 4294967295;
 }
 
 export function osdTileSource(slide: SyntheticSlide) {
@@ -47,7 +47,10 @@ export function osdTileSource(slide: SyntheticSlide) {
     minLevel: 0,
     maxLevel: slide.maxLevel,
     getTileUrl: (level: number, x: number, y: number) => `synthetic:${level}/${x}/${y}`,
-    downloadTileStart(job: { src: string; finish(data: unknown, req: null, type: string): void }) {
+    downloadTileStart(job: {
+      src: string;
+      finish(data: unknown, request: null, type: string): void;
+    }) {
       const [level = 0, x = 0, y = 0] = job.src.slice('synthetic:'.length).split('/').map(Number);
       job.finish(drawTile(slide, level, x, y), null, 'context2d');
     },
@@ -56,13 +59,13 @@ export function osdTileSource(slide: SyntheticSlide) {
 }
 
 let shared: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | undefined;
-function smallCanvas(w: number, h: number) {
+function smallCanvas(width: number, height: number) {
   if (!shared) {
     const canvas = document.createElement('canvas');
     shared = { canvas, ctx: context2d(canvas) };
   }
-  if (shared.canvas.width < w) shared.canvas.width = w;
-  if (shared.canvas.height < h) shared.canvas.height = h;
+  if (shared.canvas.width < width) shared.canvas.width = width;
+  if (shared.canvas.height < height) shared.canvas.height = height;
   return shared;
 }
 
@@ -77,11 +80,11 @@ function drawTile(
   const imgPerPx = 1 / levelScale;
   const levelW = Math.ceil(slide.width * levelScale);
   const levelH = Math.ceil(slide.height * levelScale);
-  const w = Math.max(1, Math.min(tileSize, levelW - tx * tileSize));
-  const h = Math.max(1, Math.min(tileSize, levelH - ty * tileSize));
+  const tileWidth = Math.max(1, Math.min(tileSize, levelW - tx * tileSize));
+  const tileHeight = Math.max(1, Math.min(tileSize, levelH - ty * tileSize));
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = tileWidth;
+  canvas.height = tileHeight;
   const ctx = context2d(canvas);
   const ox = tx * tileSize * imgPerPx;
   const oy = ty * tileSize * imgPerPx;
@@ -89,8 +92,8 @@ function drawTile(
   // Background: pink/purple "tissue" field sampled on a coarse grid, written as raw
   // pixels into a tiny canvas and scaled up in one drawImage (cheap on the main thread).
   const step = 2;
-  const cw = Math.ceil(w / step);
-  const ch = Math.ceil(h / step);
+  const cw = Math.ceil(tileWidth / step);
+  const ch = Math.ceil(tileHeight / step);
   const small = smallCanvas(cw, ch);
   const img = small.ctx.createImageData(cw, ch);
   const px8 = img.data;
@@ -99,10 +102,10 @@ function drawTile(
       const ix = ox + (k + 0.5) * step * imgPerPx;
       const iy = oy + (j + 0.5) * step * imgPerPx;
       // Smooth field plus fine "cell" grain anchored to image coords, so it stays put across levels.
-      const v = field(ix, iy, step * imgPerPx) + (grain(ix, iy, imgPerPx) - 0.5) * 0.18;
-      px8[i] = 235 - v * 60;
-      px8[i + 1] = 210 - v * 110;
-      px8[i + 2] = 230 - v * 40;
+      const density = field(ix, iy, step * imgPerPx) + (grain(ix, iy, imgPerPx) - 0.5) * 0.18;
+      px8[i] = 235 - density * 60;
+      px8[i + 1] = 210 - density * 110;
+      px8[i + 2] = 230 - density * 40;
       px8[i + 3] = 255;
     }
   }
@@ -120,22 +123,38 @@ function drawTile(
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.beginPath();
-    for (let gx = Math.ceil(ox / spacing) * spacing; gx < ox + w * imgPerPx; gx += spacing) {
+    for (
+      let gx = Math.ceil(ox / spacing) * spacing;
+      gx < ox + tileWidth * imgPerPx;
+      gx += spacing
+    ) {
       const px = Math.round((gx - ox) * levelScale) + 0.5;
       ctx.moveTo(px, 0);
-      ctx.lineTo(px, h);
+      ctx.lineTo(px, tileHeight);
     }
-    for (let gy = Math.ceil(oy / spacing) * spacing; gy < oy + h * imgPerPx; gy += spacing) {
+    for (
+      let gy = Math.ceil(oy / spacing) * spacing;
+      gy < oy + tileHeight * imgPerPx;
+      gy += spacing
+    ) {
       const py = Math.round((gy - oy) * levelScale) + 0.5;
       ctx.moveTo(0, py);
-      ctx.lineTo(w, py);
+      ctx.lineTo(tileWidth, py);
     }
     ctx.stroke();
     if (screenSpacing >= 120) {
       ctx.fillStyle = 'rgba(40,20,60,0.7)';
       ctx.font = '11px ui-monospace, monospace';
-      for (let gx = Math.ceil(ox / spacing) * spacing; gx < ox + w * imgPerPx; gx += spacing) {
-        for (let gy = Math.ceil(oy / spacing) * spacing; gy < oy + h * imgPerPx; gy += spacing) {
+      for (
+        let gx = Math.ceil(ox / spacing) * spacing;
+        gx < ox + tileWidth * imgPerPx;
+        gx += spacing
+      ) {
+        for (
+          let gy = Math.ceil(oy / spacing) * spacing;
+          gy < oy + tileHeight * imgPerPx;
+          gy += spacing
+        ) {
           ctx.fillText(`${gx},${gy}`, (gx - ox) * levelScale + 4, (gy - oy) * levelScale + 13);
         }
       }

@@ -27,7 +27,7 @@ describe('MaskData.tileThumb', () => {
     const mask = new MaskData({ width: 512, height: 512 }, { tileSize: 256 });
     mask.paintPolygon([[0, 0, 512, 0, 512, 512, 0, 512]], 77);
     expect(mask.tileFill(1, 1)).toBe(77);
-    expect([...(mask.tileThumb(1, 1) ?? [0])].every((v) => v === 77)).toBe(true);
+    expect([...(mask.tileThumb(1, 1) ?? [0])].every((value) => value === 77)).toBe(true);
     mask.setTile(1, 1, undefined);
     expect(mask.tileThumb(1, 1)).toBeUndefined();
   });
@@ -56,23 +56,26 @@ describe('downsampleTile', () => {
     let seed = 3;
     for (let i = 0; i < tile.length; i++) {
       seed = (seed * 16807) % 2147483647;
-      const r = seed % 10;
-      tile[i] = r < 6 ? 0 : r < 8 ? 255 : seed % 256;
+      const kind = seed % 10;
+      tile[i] = kind < 6 ? 0 : kind < 8 ? 255 : seed % 256;
     }
-    for (const f of [1, 2, 4, 8, 16, 64]) {
-      const size = ts / f;
+    for (const factor of [1, 2, 4, 8, 16, 64]) {
+      const size = ts / factor;
       const ref = new Uint8Array(size * size);
       for (let y = 0; y < ts; y++)
         for (let x = 0; x < ts; x++) {
-          const o = Math.floor(y / f) * size + Math.floor(x / f);
-          ref[o] = Math.max(ref[o] ?? 0, tile[y * ts + x] ?? 0);
+          const index = Math.floor(y / factor) * size + Math.floor(x / factor);
+          ref[index] = Math.max(ref[index] ?? 0, tile[y * ts + x] ?? 0);
         }
-      expect(downsampleTile(tile, ts, f)).toEqual(ref);
+      expect(downsampleTile(tile, ts, factor)).toEqual(ref);
       // One row in the middle (row 0 when there is just one).
-      const r = size >> 1;
-      const part = downsampleTile(tile, ts, f, new Uint8Array(size * size), [r, r + 1]);
-      expect(part.subarray(r * size, (r + 1) * size)).toEqual(
-        ref.subarray(r * size, (r + 1) * size),
+      const radius = size >> 1;
+      const part = downsampleTile(tile, ts, factor, new Uint8Array(size * size), [
+        radius,
+        radius + 1,
+      ]);
+      expect(part.subarray(radius * size, (radius + 1) * size)).toEqual(
+        ref.subarray(radius * size, (radius + 1) * size),
       );
     }
   });
@@ -81,31 +84,31 @@ describe('downsampleTile', () => {
 describe('area with unaligned tiles', () => {
   it('counts tiles that are views at odd offsets', () => {
     const mask = new MaskData({ width: 64, height: 64 }, { tileSize: 64 });
-    const buf = new Uint8Array(64 * 64 + 3);
-    buf.fill(9, 3, 3 + 100);
-    mask.setTile(0, 0, buf.subarray(3));
+    const buffer = new Uint8Array(64 * 64 + 3);
+    buffer.fill(9, 3, 3 + 100);
+    mask.setTile(0, 0, buffer.subarray(3));
     expect(mask.area()).toBe(100);
     mask.paintStroke(10, 10, 50, 10, 4, 255);
-    let n = 0;
-    for (const v of tileOf(mask, 0, 0)) if (v) n++;
-    expect(mask.area()).toBe(n);
+    let count = 0;
+    for (const value of tileOf(mask, 0, 0)) if (value) count++;
+    expect(mask.area()).toBe(count);
   });
 });
 
 describe('rleEncode word scanning', () => {
   it('round-trips runs of every length, aligned or not', async () => {
     const { rleDecode, rleEncode } = await import('../src');
-    const buf = new Uint8Array(5000);
+    const buffer = new Uint8Array(5000);
     let seed = 11;
     let i = 0;
-    while (i < buf.length) {
+    while (i < buffer.length) {
       seed = (seed * 16807) % 2147483647;
-      const len = 1 + (seed % 37);
-      buf.fill(seed % 3 === 0 ? 0 : seed % 3 === 1 ? 255 : seed % 256, i, i + len);
-      i += len;
+      const length = 1 + (seed % 37);
+      buffer.fill(seed % 3 === 0 ? 0 : seed % 3 === 1 ? 255 : seed % 256, i, i + length);
+      i += length;
     }
-    for (const off of [0, 1, 2, 3]) {
-      const data = buf.subarray(off, 4000 + off);
+    for (const offset of [0, 1, 2, 3]) {
+      const data = buffer.subarray(offset, 4000 + offset);
       expect(rleDecode(rleEncode(data), new Uint8Array(data.length))).toEqual(data);
     }
   });

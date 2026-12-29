@@ -1,7 +1,7 @@
 import Flatbush from 'flatbush';
 import RBush from 'rbush';
 
-import type { Rect } from './types';
+import type { Rect } from '../types';
 
 interface Entry {
   minX: number;
@@ -17,8 +17,8 @@ interface Entry {
 const TIERS = 40;
 
 /** Size tier of a box: floor(log2(longest side)), so tier t holds sizes in [2^t, 2^(t+1)). */
-function tierOf(e: { minX: number; minY: number; maxX: number; maxY: number }): number {
-  const size = Math.max(e.maxX - e.minX, e.maxY - e.minY);
+function tierOf(box: { minX: number; minY: number; maxX: number; maxY: number }): number {
+  const size = Math.max(box.maxX - box.minX, box.maxY - box.minY);
   return size < 1 ? 0 : Math.min(TIERS - 1, Math.floor(Math.log2(size)));
 }
 
@@ -57,11 +57,11 @@ export class SpatialIndex {
     return this.entries.size;
   }
 
-  private tier(t: number): Tier {
-    let tier = this.tiers[t];
+  private tier(index: number): Tier {
+    let tier = this.tiers[index];
     if (!tier) {
       tier = { fixed: null, dynamic: null };
-      this.tiers[t] = tier;
+      this.tiers[index] = tier;
     }
     return tier;
   }
@@ -82,8 +82,8 @@ export class SpatialIndex {
       }
       list.push(entry);
     }
-    lists.forEach((list, t) => {
-      if (list) this.tier(t).fixed = buildStatic(list.filter((entry) => entry.slot !== -2));
+    lists.forEach((list, index) => {
+      if (list) this.tier(index).fixed = buildStatic(list.filter((entry) => entry.slot !== -2));
     });
   }
 
@@ -138,14 +138,14 @@ export class SpatialIndex {
         x1 = Math.max(x1, fixed.tree.maxX);
         y1 = Math.max(y1, fixed.tree.maxY);
       }
-      const d:
+      const root:
         | { minX: number; minY: number; maxX: number; maxY: number; children: unknown[] }
         | undefined = tier.dynamic?.toJSON();
-      if (d?.children.length) {
-        x0 = Math.min(x0, d.minX);
-        y0 = Math.min(y0, d.minY);
-        x1 = Math.max(x1, d.maxX);
-        y1 = Math.max(y1, d.maxY);
+      if (root?.children.length) {
+        x0 = Math.min(x0, root.minX);
+        y0 = Math.min(y0, root.minY);
+        x1 = Math.max(x1, root.maxX);
+        y1 = Math.max(y1, root.maxY);
       }
     }
     return x0 <= x1 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : undefined;
@@ -163,7 +163,7 @@ export class SpatialIndex {
     );
   }
 
-  /** Ids whose box intersects `r`, optionally only those with a side of at least `minSize`. */
+  /** Ids whose box intersects `rect`, optionally only those with a side of at least `minSize`. */
   search(rect: Rect, minSize = 0): string[] {
     const out: string[] = [];
     this.visit(rect, minSize, (id) => {
@@ -173,7 +173,7 @@ export class SpatialIndex {
   }
 
   /**
-   * Calls `fn` with the id and box (minX, minY, maxX, maxY) of every entry intersecting `r`,
+   * Calls `fn` with the id and box (minX, minY, maxX, maxY) of every entry intersecting `rect`,
    * without building an array. Order is unspecified.
    */
   visit(
@@ -185,23 +185,23 @@ export class SpatialIndex {
     const y0 = rect.y;
     const x1 = rect.x + rect.width;
     const y1 = rect.y + rect.height;
-    const q = { minX: x0, minY: y0, maxX: x1, maxY: y1 };
-    for (let t = 0; t < this.tiers.length; t++) {
-      const tier = this.tiers[t];
-      if (!tier || 2 ** (t + 1) <= minSize) continue;
-      const exact = t > 0 && 2 ** t >= minSize;
+    const area = { minX: x0, minY: y0, maxX: x1, maxY: y1 };
+    for (let index = 0; index < this.tiers.length; index++) {
+      const tier = this.tiers[index];
+      if (!tier || 2 ** (index + 1) <= minSize) continue;
+      const exact = index > 0 && 2 ** index >= minSize;
       const fixed = tier.fixed;
       if (fixed) {
         const { entries, dead } = fixed;
-        fixed.tree.search(x0, y0, x1, y1, (i, a, b, c, d) => {
+        fixed.tree.search(x0, y0, x1, y1, (i, minX, minY, maxX, maxY) => {
           const entry = entries[i];
-          if (entry && !dead[i] && (exact || Math.max(c - a, d - b) >= minSize))
-            fn(entry.id, a, b, c, d);
+          if (entry && !dead[i] && (exact || Math.max(maxX - minX, maxY - minY) >= minSize))
+            fn(entry.id, minX, minY, maxX, maxY);
           return false;
         });
       }
       if (tier.dynamic)
-        for (const entry of tier.dynamic.search(q))
+        for (const entry of tier.dynamic.search(area))
           if (exact || Math.max(entry.maxX - entry.minX, entry.maxY - entry.minY) >= minSize)
             fn(entry.id, entry.minX, entry.minY, entry.maxX, entry.maxY);
     }
@@ -225,7 +225,7 @@ function buildStatic(list: Entry[]): Static {
 }
 
 function toEntry(id: string, bounds: Rect): Entry {
-  const e = {
+  const entry = {
     id,
     minX: bounds.x,
     minY: bounds.y,
@@ -234,6 +234,6 @@ function toEntry(id: string, bounds: Rect): Entry {
     tier: 0,
     slot: -1,
   };
-  e.tier = tierOf(e);
-  return e;
+  entry.tier = tierOf(entry);
+  return entry;
 }

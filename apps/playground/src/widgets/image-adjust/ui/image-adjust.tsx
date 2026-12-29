@@ -17,7 +17,7 @@ const DEFAULT_FILTER: Required<Omit<ImageFilter, 'channels'>> & {
   channels: { r: true, g: true, b: true },
 };
 
-const GRIDS = [100, 250, 500, 1000, 5000].map((v) => [String(v), `${v}px`] as const);
+const GRIDS = [100, 250, 500, 1000, 5000].map((size) => [String(size), `${size}px`] as const);
 
 const s = {
   chips: css({
@@ -38,11 +38,11 @@ type FilterKey = 'brightness' | 'contrast' | 'saturation' | 'gamma';
 
 /** Image display (brightness, contrast, …) and viewing guides. */
 export function ImageAdjust({ engine, gamma }: { engine: Annotix | undefined; gamma: boolean }) {
-  const [f, setF] = useState(DEFAULT_FILTER);
+  const [filter, setFilter] = useState(DEFAULT_FILTER);
   const [guides, setGuides] = useState({ pixel: true, grid: 0, cross: false });
   useEffect(() => {
-    engine?.setImageFilter(f);
-  }, [engine, f]);
+    engine?.setImageFilter(filter);
+  }, [engine, filter]);
   useEffect(() => {
     const options: GuideOptions = {
       pixelGrid: guides.pixel,
@@ -57,20 +57,20 @@ export function ImageAdjust({ engine, gamma }: { engine: Annotix | undefined; ga
       min={0}
       max={max}
       step={0.01}
-      value={f[key]}
+      value={filter[key]}
       resetTo={1}
-      format={(v) => v.toFixed(2)}
-      onValueChange={(v) => setF((prev) => ({ ...prev, [key]: v }))}
+      format={(value) => value.toFixed(2)}
+      onValueChange={(value) => setFilter((previous) => ({ ...previous, [key]: value }))}
     />
   );
-  const changed = JSON.stringify(f) !== JSON.stringify(DEFAULT_FILTER);
+  const changed = JSON.stringify(filter) !== JSON.stringify(DEFAULT_FILTER);
   return (
     <>
       <Section
         title="Image display"
         action={
           changed && (
-            <Button variant="ghost" tone="primary" onClick={() => setF(DEFAULT_FILTER)}>
+            <Button variant="ghost" tone="primary" onClick={() => setFilter(DEFAULT_FILTER)}>
               Reset
             </Button>
           )
@@ -81,17 +81,22 @@ export function ImageAdjust({ engine, gamma }: { engine: Annotix | undefined; ga
         {slider('saturation', 'Saturation', 2)}
         {gamma && slider('gamma', 'Gamma', 3)}
         <div className={s.chips}>
-          {(['r', 'g', 'b'] as const).map((c) => (
+          {(['r', 'g', 'b'] as const).map((channel) => (
             <Toggle
-              key={c}
-              aria-label={`${c.toUpperCase()} channel`}
-              pressed={f.channels[c]}
-              onPressedChange={(on) => setF({ ...f, channels: { ...f.channels, [c]: on } })}
+              key={channel}
+              aria-label={`${channel.toUpperCase()} channel`}
+              pressed={filter.channels[channel]}
+              onPressedChange={(on) =>
+                setFilter({ ...filter, channels: { ...filter.channels, [channel]: on } })
+              }
             >
-              {c.toUpperCase()}
+              {channel.toUpperCase()}
             </Toggle>
           ))}
-          <Toggle pressed={f.invert} onPressedChange={(invert) => setF({ ...f, invert })}>
+          <Toggle
+            pressed={filter.invert}
+            onPressedChange={(invert) => setFilter({ ...filter, invert })}
+          >
             Invert
           </Toggle>
         </div>
@@ -115,7 +120,7 @@ export function ImageAdjust({ engine, gamma }: { engine: Annotix | undefined; ga
               className={s.grid}
               label="Grid spacing"
               value={String(guides.grid)}
-              onValueChange={(v) => setGuides({ ...guides, grid: Number(v) })}
+              onValueChange={(value) => setGuides({ ...guides, grid: Number(value) })}
               items={GRIDS}
             />
           )}

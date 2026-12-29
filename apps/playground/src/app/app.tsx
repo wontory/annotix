@@ -6,8 +6,8 @@ import { WorkspacePage } from '@/pages/workspace';
 import { ThemeProvider, useTheme } from '@/shared/ui';
 
 const initialSource = (): Source => {
-  const q = new URLSearchParams(location.search).get('src');
-  return isSource(q) ? q : 'landscape';
+  const requested = new URLSearchParams(location.search).get('src');
+  return isSource(requested) ? requested : 'landscape';
 };
 
 export function App() {

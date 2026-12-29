@@ -56,7 +56,11 @@ export interface EditorOptions {
    * Veto or adjust an edit before it is applied (return undefined to reject this step).
    * `ctx.action` tells a body move from a handle drag; see `keepInside` for a ready-made one.
    */
-  constrain?: (next: Annotation, prev: Annotation, ctx: ConstrainContext) => Annotation | undefined;
+  constrain?: (
+    next: Annotation,
+    previous: Annotation,
+    ctx: ConstrainContext,
+  ) => Annotation | undefined;
   /** Called on start, every move, and end. Push `before`/`after` from `'end'` to your undo stack. */
   onChange?: (change: EditChange) => void;
   /** Listener priority on the engine; above your tools so handle drags win. Default 100. */
@@ -74,12 +78,12 @@ interface Drag {
 
 /**
  * Transform handles for one annotation at a time: resize, rotate, move and vertex editing.
- * Purely optional: it only uses annotix's public API (events, update, layers).
+ * Purely optional: it only uses Annotix's public API (events, update, layers).
  */
 export class Editor {
   private rules: Map<string, EditRule>;
   private look: HandleLook;
-  private g = new Graphics({ label: 'annotix:edit-handles' });
+  private graphics = new Graphics({ label: 'annotix:edit-handles' });
   private target: string | undefined;
   private shown: Annotation | undefined;
   private handles: EditHandle[] = [];
@@ -98,26 +102,26 @@ export class Editor {
       else this.rules.delete(type);
     }
     this.look = { size: 9, fill: 0xffffff, stroke: 0x1d6cff, accent: 0x1d6cff, ...options.look };
-    engine.layers.screen.addChild(this.g);
-    const p = { priority: options.priority ?? 100 };
+    engine.layers.screen.addChild(this.graphics);
+    const priority = { priority: options.priority ?? 100 };
     this.offs.push(
-      engine.on('pointerdown', (event) => this.onDown(event), p),
-      engine.on('pointermove', (event) => this.onMove(event), p),
-      engine.on('pointerup', (event) => this.onUp(event), p),
-      engine.on('pointercancel', (event) => this.onUp(event), p),
-      engine.on('dblclick', (event) => this.onDblClick(event), p),
+      engine.on('pointerdown', (event) => this.onDown(event), priority),
+      engine.on('pointermove', (event) => this.onMove(event), priority),
+      engine.on('pointerup', (event) => this.onUp(event), priority),
+      engine.on('pointercancel', (event) => this.onUp(event), priority),
+      engine.on('dblclick', (event) => this.onDblClick(event), priority),
       engine.on('viewchange', () => this.redraw()),
-      engine.on('statechange', (c) => {
-        if (this.options.editable && this.target && c.ids.includes(this.target)) {
+      engine.on('statechange', (change) => {
+        if (this.options.editable && this.target && change.ids.includes(this.target)) {
           if (this.drag && !this.rule(this.drag.before)) this.cancel();
           this.redraw();
           this.engine.requestRender();
         }
       }),
       // Follow outside changes to the target (undo, reloads, removal).
-      engine.on('change', (c) => {
+      engine.on('change', (change) => {
         if (!this.target || this.drag) return;
-        if (c.type === 'reset' || c.ids.includes(this.target)) {
+        if (change.type === 'reset' || change.ids.includes(this.target)) {
           if (this.engine.get(this.target) !== this.shown) this.redraw();
         }
       }),
@@ -130,7 +134,7 @@ export class Editor {
   }
 
   get isDragging(): boolean {
-    return !!this.drag?.moved;
+    return this.drag?.moved === true;
   }
 
   /** Edit this annotation (or nothing). Annotations without a rule show no handles. */
@@ -170,9 +174,12 @@ export class Editor {
    */
   nudge(dx: number, dy: number): void {
     const annotation = this.target ? this.engine.get(this.target) : undefined;
-    const t = annotation && this.rule(annotation)?.translate;
-    if (!annotation || !t || this.drag) return;
-    let next: Annotation | undefined = { ...annotation, shape: t(annotation.shape, dx, dy) };
+    const translate = annotation && this.rule(annotation)?.translate;
+    if (!annotation || !translate || this.drag) return;
+    let next: Annotation | undefined = {
+      ...annotation,
+      shape: translate(annotation.shape, dx, dy),
+    };
     if (this.options.constrain) next = this.options.constrain(next, annotation, { action: 'move' });
     if (!next) return;
     this.engine.update(next);
@@ -197,7 +204,7 @@ export class Editor {
   destroy(): void {
     for (const off of this.offs) off();
     this.offs = [];
-    this.g.destroy();
+    this.graphics.destroy();
   }
 
   // ---------- internals ----------
@@ -209,7 +216,7 @@ export class Editor {
   }
 
   private redraw(): void {
-    const graphics = this.g;
+    const graphics = this.graphics;
     graphics.clear();
     const annotation = this.target ? this.engine.get(this.target) : undefined;
     this.shown = annotation;
@@ -225,13 +232,13 @@ export class Editor {
       (point) => this.engine.imageToScreen(point),
       this.look.size,
     );
-    const L = this.look;
+    const look = this.look;
     const toScreen = (point: Point) => this.engine.imageToScreen(point);
 
     const frame = rule.frame?.(annotation.shape);
     if (frame && frame.length > 1) {
       const points = frame.flatMap((point) => toScreen(point));
-      graphics.poly(points, true).stroke({ color: L.accent, width: 1, alpha: 0.5 });
+      graphics.poly(points, true).stroke({ color: look.accent, width: 1, alpha: 0.5 });
     }
     const rot = this.handles.find((handle) => handle.kind === 'rotate');
     if (rot) {
@@ -240,7 +247,7 @@ export class Editor {
       if (top) {
         const [x0, y0] = toScreen(top.point);
         const [x1, y1] = toScreen(rot.point);
-        graphics.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: L.accent, width: 1 });
+        graphics.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: look.accent, width: 1 });
       }
     }
     // Draw insert handles first so vertices sit on top.
@@ -248,28 +255,34 @@ export class Editor {
     const activeId = this.drag?.handle?.id;
     // Off-screen handles are skipped, so huge polygons stay cheap to edit when zoomed in.
     const { width: vw, height: vh } = this.engine.viewport.getSize();
-    const m = L.size * 2;
+    const margin = look.size * 2;
     for (const handle of order) {
       const point = toScreen(handle.point);
-      if (point[0] < -m || point[1] < -m || point[0] > vw + m || point[1] > vh + m) continue;
+      if (
+        point[0] < -margin ||
+        point[1] < -margin ||
+        point[0] > vw + margin ||
+        point[1] > vh + margin
+      )
+        continue;
       const state = { hover: this.hover?.id === handle.id, active: activeId === handle.id };
       if (this.options.drawHandle?.(graphics, handle, point, state)) continue;
-      drawBuiltinHandle(graphics, handle, point, state, L);
+      drawBuiltinHandle(graphics, handle, point, state, look);
     }
   }
 
   private hitHandle(screen: Point): EditHandle | undefined {
-    const r = this.look.size / 2 + (this.options.hitSlop ?? 4);
+    const reach = this.look.size / 2 + (this.options.hitSlop ?? 4);
     let best: EditHandle | undefined;
     let bestD = Infinity;
     for (const handle of this.handles) {
       const [x, y] = this.engine.imageToScreen(handle.point);
-      const d = Math.hypot(x - screen[0], y - screen[1]);
+      const distance = Math.hypot(x - screen[0], y - screen[1]);
       // Prefer vertices over insert/resize handles when they overlap.
       const bias = kindOrder(handle.kind) * 0.01;
-      if (d <= r && d + bias < bestD) {
+      if (distance <= reach && distance + bias < bestD) {
         best = handle;
-        bestD = d + bias;
+        bestD = distance + bias;
       }
     }
     return best;
@@ -345,12 +358,12 @@ export class Editor {
       }
       shape = rule.translate(drag.before.shape, dx, dy);
     } else return;
-    const prev = this.engine.get(drag.before.id) ?? drag.before;
+    const previous = this.engine.get(drag.before.id) ?? drag.before;
     let next: Annotation | undefined = { ...drag.before, shape };
     if (this.options.constrain)
       next = this.options.constrain(
         next,
-        prev,
+        previous,
         drag.handle ? { action: 'handle', handle: drag.handle } : { action: 'move' },
       );
     if (!next) return;
@@ -426,12 +439,12 @@ function declutter(
 ): EditHandle[] {
   const ranked = handles
     .map((handle, i) => ({
-      h: handle,
+      handle: handle,
       i,
-      s: toScreen(handle.point),
-      r: kindOrder(handle.kind) * 2 + (isEdge(handle) ? 1 : 0),
+      screen: toScreen(handle.point),
+      rank: kindOrder(handle.kind) * 2 + (isEdge(handle) ? 1 : 0),
     }))
-    .sort((a, b) => a.r - b.r || a.i - b.i);
+    .sort((a, b) => a.rank - b.rank || a.i - b.i);
   const kept: typeof ranked = [];
   const min = size * 1.2;
   // Spatial hash of kept handles: O(n) even for polygons with thousands of vertices.
@@ -446,16 +459,16 @@ function declutter(
           if (Math.hypot(other[0] - point[0], other[1] - point[1]) < min) return true;
     return false;
   };
-  for (const c of ranked) {
+  for (const candidate of ranked) {
     // Vertices are never dropped: they are the shape.
-    if (c.h.kind !== 'vertex' && near(c.s)) continue;
-    kept.push(c);
-    const k = cell(c.s[0], c.s[1]);
+    if (candidate.handle.kind !== 'vertex' && near(candidate.screen)) continue;
+    kept.push(candidate);
+    const k = cell(candidate.screen[0], candidate.screen[1]);
     const list = grid.get(k);
-    if (list) list.push(c.s);
-    else grid.set(k, [c.s]);
+    if (list) list.push(candidate.screen);
+    else grid.set(k, [candidate.screen]);
   }
-  return kept.sort((a, b) => a.i - b.i).map((c) => c.h);
+  return kept.sort((a, b) => a.i - b.i).map((candidate) => candidate.handle);
 }
 
 const isEdge = (handle: EditHandle) =>
@@ -470,40 +483,40 @@ function drawBuiltinHandle(
   handle: EditHandle,
   [x, y]: Point,
   state: { hover: boolean; active: boolean },
-  L: HandleLook,
+  look: HandleLook,
 ): void {
-  const s = L.size * (state.hover || state.active ? 1.25 : 1);
+  const size = look.size * (state.hover || state.active ? 1.25 : 1);
   switch (handle.kind) {
     case 'vertex':
-      graphics.circle(x, y, s / 2);
+      graphics.circle(x, y, size / 2);
       if (handle.look !== 'hollow')
         graphics.fill({
-          color: state.active ? L.stroke : L.fill,
+          color: state.active ? look.stroke : look.fill,
           alpha: handle.look === 'faded' ? 0.45 : 1,
         });
-      graphics.stroke({ color: L.stroke, width: 1.5, alpha: handle.look ? 0.75 : 1 });
+      graphics.stroke({ color: look.stroke, width: 1.5, alpha: handle.look ? 0.75 : 1 });
       break;
     case 'insert':
       graphics
-        .circle(x, y, s / 3)
-        .fill({ color: L.fill, alpha: state.hover ? 1 : 0.6 })
+        .circle(x, y, size / 3)
+        .fill({ color: look.fill, alpha: state.hover ? 1 : 0.6 })
         .stroke({
-          color: L.stroke,
+          color: look.stroke,
           width: 1,
           alpha: 0.8,
         });
       break;
     case 'rotate':
       graphics
-        .circle(x, y, s / 2)
-        .fill(L.fill)
-        .stroke({ color: L.accent, width: 1.5 });
+        .circle(x, y, size / 2)
+        .fill(look.fill)
+        .stroke({ color: look.accent, width: 1.5 });
       break;
     default:
       graphics
-        .rect(x - s / 2, y - s / 2, s, s)
-        .fill(state.active ? L.stroke : L.fill)
-        .stroke({ color: L.stroke, width: 1.5 });
+        .rect(x - size / 2, y - size / 2, size, size)
+        .fill(state.active ? look.stroke : look.fill)
+        .stroke({ color: look.stroke, width: 1.5 });
   }
 }
 

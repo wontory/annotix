@@ -2,9 +2,9 @@ import type { Annotix, AnnotixStats } from '@annotix/pixi';
 import { useAnnotixEvent } from '@annotix/react';
 import { useEffect, useRef, useState } from 'react';
 
-import { css, cx } from '#styled-system/css/index.js';
+import { css } from '#styled-system/css/index.js';
 
-import { mb } from '@/shared/lib';
+import { formatBytes } from '@/shared/lib';
 import { Hint, Section, Toggle } from '@/shared/ui';
 
 const s = {
@@ -40,7 +40,7 @@ export interface PerfPanelProps {
   engine: Annotix | undefined;
   counts: number[];
   count: number;
-  onCount: (n: number) => void;
+  onCount: (count: number) => void;
   loadMs: number | undefined;
 }
 
@@ -50,9 +50,9 @@ export function PerfPanel({ engine, counts, count, onCount, loadMs }: PerfPanelP
     <>
       <Section title="Load test">
         <fieldset className={s.grid} aria-label="Number of labels">
-          {counts.map((n) => (
-            <Toggle key={n} pressed={count === n} onPressedChange={() => onCount(n)}>
-              {n.toLocaleString()}
+          {counts.map((option) => (
+            <Toggle key={option} pressed={count === option} onPressedChange={() => onCount(option)}>
+              {option.toLocaleString()}
             </Toggle>
           ))}
         </fieldset>
@@ -77,17 +77,17 @@ function Stats({ engine }: { engine: Annotix | undefined }) {
     if (!engine) return;
     if (!pending.current)
       requestAnimationFrame(() => {
-        const p = pending.current;
+        const batch = pending.current;
         pending.current = undefined;
-        if (!p) return;
-        const hits = engine.hitTestMasks(p);
-        const text = hits.map((h) => `${h.id} ${h.value}`).join(', ');
-        setUnder((prev) => (prev === text ? prev : text));
+        if (!batch) return;
+        const hits = engine.hitTestMasks(batch);
+        const text = hits.map((hit) => `${hit.id} ${hit.value}`).join(', ');
+        setUnder((previous) => (previous === text ? previous : text));
       });
     pending.current = [event.image[0], event.image[1]];
   });
-  useAnnotixEvent(engine, 'render', (st) => {
-    latest.current = st;
+  useAnnotixEvent(engine, 'render', (next) => {
+    latest.current = next;
     const now = performance.now();
     frames.current.push(now);
     while ((frames.current[0] ?? now) < now - 1000) frames.current.shift();
@@ -101,7 +101,7 @@ function Stats({ engine }: { engine: Annotix | undefined }) {
   }, []);
   if (!stats) return null;
   return (
-    <table className={cx('stats', s.table)}>
+    <table className={s.table}>
       <tbody>
         <tr>
           <td>Rendered frames/s</td>
@@ -159,7 +159,7 @@ function Stats({ engine }: { engine: Annotix | undefined }) {
         <tr>
           <td>Mask memory (raw / compressed)</td>
           <td>
-            {mb(stats.maskRawBytes)} / {mb(stats.maskCompressedBytes)}
+            {formatBytes(stats.maskRawBytes)} / {formatBytes(stats.maskCompressedBytes)}
           </td>
         </tr>
         <tr>

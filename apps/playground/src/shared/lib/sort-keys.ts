@@ -2,8 +2,8 @@ const f32 = new Float32Array(1);
 const u32 = new Uint32Array(f32.buffer);
 
 /** Maps a number to a uint32 that sorts in the same order (via its float32 bits). */
-function sortable(v: number): number {
-  f32[0] = v;
+function sortable(value: number): number {
+  f32[0] = value;
   const bits = u32[0] ?? 0;
   // Positive floats sort as their bits; negative ones reversed, below all positives.
   return bits & 0x80000000 ? ~bits >>> 0 : (bits | 0x80000000) >>> 0;
@@ -11,26 +11,26 @@ function sortable(v: number): number {
 
 /** Stable LSD radix sort of `order` by uint32 keys, 11 bits per pass. */
 function radix(keys: Uint32Array, order: Uint32Array): Uint32Array {
-  const n = order.length;
-  let src: Uint32Array = order;
-  let dst: Uint32Array = new Uint32Array(n);
+  const length = order.length;
+  let source: Uint32Array = order;
+  let target: Uint32Array = new Uint32Array(length);
   const count = new Uint32Array(2049);
   for (let shift = 0; shift < 32; shift += 11) {
     count.fill(0);
-    for (let i = 0; i < n; i++) {
-      const b = (((keys[src[i] ?? 0] ?? 0) >>> shift) & 2047) + 1;
+    for (let i = 0; i < length; i++) {
+      const b = (((keys[source[i] ?? 0] ?? 0) >>> shift) & 2047) + 1;
       count[b] = (count[b] ?? 0) + 1;
     }
     for (let i = 1; i < 2049; i++) count[i] = (count[i] ?? 0) + (count[i - 1] ?? 0);
-    for (let i = 0; i < n; i++) {
-      const v = src[i] ?? 0;
-      const b = ((keys[v] ?? 0) >>> shift) & 2047;
-      dst[count[b] ?? 0] = v;
+    for (let i = 0; i < length; i++) {
+      const index = source[i] ?? 0;
+      const b = ((keys[index] ?? 0) >>> shift) & 2047;
+      target[count[b] ?? 0] = index;
       count[b] = (count[b] ?? 0) + 1;
     }
-    [src, dst] = [dst, src];
+    [source, target] = [target, source];
   }
-  return src;
+  return source;
 }
 
 /**
@@ -38,14 +38,14 @@ function radix(keys: Uint32Array, order: Uint32Array): Uint32Array {
  * A radix sort: about 4× faster than `sort` with a comparator at 300k rows.
  */
 export function orderByKeys(a: ArrayLike<number>, b: ArrayLike<number>): Uint32Array {
-  const n = a.length;
-  const ka = new Uint32Array(n);
-  const kb = new Uint32Array(n);
-  for (let i = 0; i < n; i++) {
+  const length = a.length;
+  const ka = new Uint32Array(length);
+  const kb = new Uint32Array(length);
+  for (let i = 0; i < length; i++) {
     ka[i] = sortable(a[i] ?? 0);
     kb[i] = sortable(b[i] ?? 0);
   }
-  const order = new Uint32Array(n);
-  for (let i = 0; i < n; i++) order[i] = i;
+  const order = new Uint32Array(length);
+  for (let i = 0; i < length; i++) order[i] = i;
   return radix(ka, radix(kb, order));
 }

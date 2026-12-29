@@ -9,8 +9,8 @@ export function SnapshotButtons({ engine }: { engine: Annotix | undefined }) {
   const [withLabels, setWithLabels] = useState(true);
   useEffect(() => {
     if (!note) return;
-    const t = setTimeout(() => setNote(''), 2000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setNote(''), 2000);
+    return () => clearTimeout(timer);
   }, [note]);
   if (!engine) return null;
   const png = () =>

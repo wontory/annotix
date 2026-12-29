@@ -7,15 +7,16 @@ import type { PredictionData } from '@/entities/annotation';
 
 /** Seeded so the same labels always give the same "model output". */
 function rng(seed: number) {
-  let s = seed >>> 0 || 1;
-  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+  let state = seed >>> 0 || 1;
+  return () => (state = (state * 16807) % 2147483647) / 2147483647;
 }
 
-/** Moves and scales every coordinate of a shape about `c`. */
+/** Moves and scales every coordinate of a shape about `center`. */
 function warp(shape: Shape, center: Point, k: number, offset: Point): Shape | undefined {
   const px = (x: number) => center[0] + (x - center[0]) * k + offset[0];
   const py = (y: number) => center[1] + (y - center[1]) * k + offset[1];
-  const flat = (p: readonly number[]) => p.map((v, i) => (i % 2 ? py(v) : px(v)));
+  const flat = (points: readonly number[]) =>
+    points.map((value, i) => (i % 2 ? py(value) : px(value)));
   if (!isBuiltinShape(shape)) return undefined;
   switch (shape.type) {
     case 'bbox':
@@ -49,22 +50,22 @@ function warp(shape: Shape, center: Point, k: number, offset: Point): Shape | un
  * confidence, a few are missed, a few get the wrong class (with a low score).
  */
 export function addPredictions(engine: Annotix, seed = 7): number {
-  const r = rng(seed);
+  const random = rng(seed);
   const out: Annotation[] = [];
   engine.forEach((annotation, bounds) => {
     if (isPrediction(annotation)) return;
-    if (r() < 0.08) return; // missed
+    if (random() < 0.08) return; // missed
     const size = Math.max(bounds.width, bounds.height);
     const shape = warp(
       annotation.shape,
       [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2],
-      1 + (r() - 0.5) * 0.16,
-      [(r() - 0.5) * 0.1 * size, (r() - 0.5) * 0.1 * size],
+      1 + (random() - 0.5) * 0.16,
+      [(random() - 0.5) * 0.1 * size, (random() - 0.5) * 0.1 * size],
     );
     if (!shape) return;
-    const wrong = r() < 0.06;
-    const classId = wrong ? CLASSES[Math.floor(r() * CLASSES.length)]?.id : annotation.classId;
-    const score = wrong ? 0.2 + r() * 0.4 : 0.45 + r() ** 0.5 * 0.55;
+    const wrong = random() < 0.06;
+    const classId = wrong ? CLASSES[Math.floor(random() * CLASSES.length)]?.id : annotation.classId;
+    const score = wrong ? 0.2 + random() * 0.4 : 0.45 + random() ** 0.5 * 0.55;
     const data: PredictionData = { prediction: true, score: Math.round(score * 100) / 100 };
     out.push({ id: `pred:${annotation.id}`, classId, shape, data, zIndex: annotation.zIndex });
   });

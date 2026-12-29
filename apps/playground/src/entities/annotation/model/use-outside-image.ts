@@ -20,8 +20,8 @@ export function useOutsideImage(engine: Annotix | undefined): string[] {
         )
           out.push(annotation.id);
       });
-      setIds((prev) =>
-        prev.length === out.length && prev.every((x, i) => x === out[i]) ? prev : out,
+      setIds((previous) =>
+        previous.length === out.length && previous.every((id, i) => id === out[i]) ? previous : out,
       );
     };
     scan();

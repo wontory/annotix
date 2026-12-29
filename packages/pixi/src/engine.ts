@@ -165,6 +165,7 @@ function listen<K extends AnnotixPointerEvent['type']>(
   return () => target.removeEventListener(type, on, { capture: true });
 }
 
+/** The engine: owns the layers, the frame loop and pointer input. Create one with `createAnnotix`. */
 export class Annotix {
   readonly app: Application;
   readonly viewport: ViewportAdapter;
@@ -193,7 +194,7 @@ export class Annotix {
   private cleanups: (() => void)[] = [];
   /** Touch points down on the view (screen px), for two-finger pinch. */
   private touches = new Map<number, Point>();
-  private pinch: { active: boolean; ref: { c: Point; d: number } | null } | null = null;
+  private pinch: { active: boolean; ref: { center: Point; distance: number } | null } | null = null;
   private hitTolerance: number;
   private lastStats: AnnotixStats | undefined;
   /** maskId → ids of mask annotations pointing at it. */
@@ -369,9 +370,9 @@ export class Annotix {
   /** Replace annotations by id. Cheap to call every pointermove while dragging. */
   update(annotations: Annotation | readonly Annotation[]): void {
     for (const annotation of isList(annotations) ? annotations : [annotations]) {
-      const prev = this.annotations.get(annotation.id);
-      if (prev?.shape.type === 'mask' || annotation.shape.type === 'mask') {
-        this.link(prev, false);
+      const previous = this.annotations.get(annotation.id);
+      if (previous?.shape.type === 'mask' || annotation.shape.type === 'mask') {
+        this.link(previous, false);
         this.annotations.update(annotation);
         this.link(annotation, true);
       } else this.annotations.update(annotation);
@@ -386,9 +387,9 @@ export class Annotix {
 
   remove(id: string | readonly string[]): void {
     for (const x of isList(id) ? id : [id]) {
-      const prev = this.annotations.get(x);
+      const previous = this.annotations.get(x);
       this.annotations.remove(x);
-      this.link(prev, false);
+      this.link(previous, false);
       this.decorations.invalidate(x);
     }
     this.requestRender();
@@ -418,28 +419,28 @@ export class Annotix {
 
   private restack(
     ids: readonly string[],
-    dir: 1 | -1,
+    direction: 1 | -1,
   ): { before: Annotation; after: Annotation }[] {
     const set = new Set(ids);
     let edge = 0;
     for (const annotation of this.annotations.all()) {
       if (set.has(annotation.id)) continue;
-      const z = annotation.zIndex ?? 0;
-      edge = dir > 0 ? Math.max(edge, z) : Math.min(edge, z);
+      const zIndex = annotation.zIndex ?? 0;
+      edge = direction > 0 ? Math.max(edge, zIndex) : Math.min(edge, zIndex);
     }
     const out: { before: Annotation; after: Annotation }[] = [];
     for (const id of ids) {
       const before = this.annotations.get(id);
       if (!before) continue;
-      const after = { ...before, zIndex: edge + dir };
+      const after = { ...before, zIndex: edge + direction };
       out.push({ before, after });
     }
-    if (out.length) this.update(out.map((c) => c.after));
+    if (out.length) this.update(out.map((change) => change.after));
     // Mask pixels have their own stack (below vector shapes); move them along.
     for (const { after } of out) {
       if (!isShapeType(after.shape, 'mask')) continue;
       const mid = after.shape.maskId;
-      if (dir > 0) this.maskLayer.raise(mid);
+      if (direction > 0) this.maskLayer.raise(mid);
       else this.maskLayer.lower(mid);
     }
     this.requestRender();
@@ -549,7 +550,7 @@ export class Annotix {
   hitTest(point: Point, options: HitTestOptions = {}): Annotation[] {
     const tolerance = (options.tolerance ?? this.hitTolerance) / this.transform.scale;
     const [x, y] = point;
-    const out: { a: Annotation; area: number }[] = [];
+    const out: { annotation: Annotation; area: number }[] = [];
     for (const id of this.annotations.index.search({
       x: x - tolerance,
       y: y - tolerance,
@@ -565,11 +566,15 @@ export class Annotix {
         continue;
       const bounds = this.annotations.bounds(id);
       if (!bounds) continue;
-      out.push({ a: annotation, area: bounds.width * bounds.height });
+      out.push({ annotation: annotation, area: bounds.width * bounds.height });
     }
     // On top first (zIndex), then the smallest: it is the one you can't click any other way.
-    out.sort((p, q) => (q.a.zIndex ?? 0) - (p.a.zIndex ?? 0) || p.area - q.area);
-    const list = out.map((h) => h.a);
+    out.sort(
+      (first, second) =>
+        (second.annotation.zIndex ?? 0) - (first.annotation.zIndex ?? 0) ||
+        first.area - second.area,
+    );
+    const list = out.map((hit) => hit.annotation);
     return options.all ? list : list.slice(0, 1);
   }
 
@@ -598,7 +603,7 @@ export class Annotix {
 
   /**
    * Attach your own PixiJS objects or DOM elements to annotations (labels, badges, scores,
-   * icons, buttons...). annotix only creates them for visible annotations, caps how many
+   * icons, buttons...). Annotix only creates them for visible annotations, caps how many
    * exist, budgets creation per frame and recycles them.
    */
   addDecorator<V extends Container>(id: string, spec: PixiDecoratorSpec<V>): void;
@@ -644,7 +649,7 @@ export class Annotix {
     return {
       id,
       data: mask,
-      setStyle: (s) => this.maskLayer.setStyle(id, s),
+      setStyle: (style) => this.maskLayer.setStyle(id, style),
       remove: () => this.removeMask(id),
     };
   }
@@ -758,8 +763,8 @@ export class Annotix {
   hitTestMasks(point: Point): { id: string; value: number }[] {
     const out: { id: string; value: number }[] = [];
     for (const id of this.maskLayer.ids().reverse()) {
-      const v = this.maskLayer.get(id)?.getValue(point[0], point[1]) ?? 0;
-      if (v > 0) out.push({ id, value: v });
+      const value = this.maskLayer.get(id)?.getValue(point[0], point[1]) ?? 0;
+      if (value > 0) out.push({ id, value: value });
     }
     return out;
   }
@@ -820,10 +825,10 @@ export class Annotix {
       this.viewport.panTo(center, options.immediately);
       return;
     }
-    const w = this.size.width / this.transform.scale;
-    const h = this.size.height / this.transform.scale;
+    const width = this.size.width / this.transform.scale;
+    const height = this.size.height / this.transform.scale;
     this.fitBounds(
-      { x: center[0] - w / 2, y: center[1] - h / 2, width: w, height: h },
+      { x: center[0] - width / 2, y: center[1] - height / 2, width: width, height: height },
       { immediately: options.immediately },
     );
   }
@@ -843,7 +848,7 @@ export class Annotix {
     }
     if (!rect) return;
     // Check in screen space so rotated and flipped views are handled exactly.
-    const m = Math.min(options.margin ?? 40, this.size.width / 4, this.size.height / 4);
+    const margin = Math.min(options.margin ?? 40, this.size.width / 4, this.size.height / 4);
     const corners: Point[] = [
       [rect.x, rect.y],
       [rect.x + rect.width, rect.y],
@@ -863,13 +868,13 @@ export class Annotix {
     }
     // Move only as far as needed (center on an axis only when it does not fit), so stepping
     // through neighbors keeps the previous ones on screen.
-    const shift = (lo: number, hi: number, len: number) =>
-      hi - lo > len - 2 * m
-        ? (lo + hi) / 2 - len / 2
-        : lo < m
-          ? lo - m
-          : hi > len - m
-            ? hi - (len - m)
+    const shift = (lo: number, hi: number, length: number) =>
+      hi - lo > length - 2 * margin
+        ? (lo + hi) / 2 - length / 2
+        : lo < margin
+          ? lo - margin
+          : hi > length - margin
+            ? hi - (length - margin)
             : 0;
     const dx = shift(x0, x1, this.size.width);
     const dy = shift(y0, y1, this.size.height);
@@ -932,17 +937,17 @@ export class Annotix {
 
   /**
    * The current view as a canvas (device pixels): the image as displayed (with its image filter)
-   * and everything annotix draws: labels, masks, PixiJS decorators, guides, overlay.
+   * and everything Annotix draws: labels, masks, PixiJS decorators, guides, overlay.
    * HTML decorators are DOM elements and are not included.
    * Turn parts off with `{ image: false }` (transparent background) or `{ annotations: false }`.
    */
   snapshot(options: { image?: boolean; annotations?: boolean } = {}): HTMLCanvasElement {
     const withImage = options.image !== false;
     const withLabels = options.annotations !== false;
-    const src = this.app.canvas;
+    const source = this.app.canvas;
     const out = document.createElement('canvas');
-    out.width = src.width;
-    out.height = src.height;
+    out.width = source.width;
+    out.height = source.height;
     const ctx = out.getContext('2d');
     if (!ctx) throw new AnnotixError('UNSUPPORTED', 'No 2D canvas context is available.');
     const captured = withImage ? this.viewport.captureImage?.() : undefined;
@@ -970,7 +975,7 @@ export class Annotix {
     }
     if (withLabels || (withImage && !captured)) {
       this.renderNow();
-      ctx.drawImage(src, 0, 0);
+      ctx.drawImage(source, 0, 0);
     }
     for (const container of hidden) container.visible = true;
     if (hidden.length) this.requestRender();
@@ -986,14 +991,14 @@ export class Annotix {
     if (size.width !== this.size.width || size.height !== this.size.height) {
       this.app.renderer.resize(size.width, size.height);
     }
-    const prev = this.transform;
+    const previous = this.transform;
     const transform = viewport.getTransform();
     const changed =
-      transform.x !== prev.x ||
-      transform.y !== prev.y ||
-      transform.scale !== prev.scale ||
-      transform.rotation !== prev.rotation ||
-      !!transform.flipped !== !!prev.flipped ||
+      transform.x !== previous.x ||
+      transform.y !== previous.y ||
+      transform.scale !== previous.scale ||
+      transform.rotation !== previous.rotation ||
+      (transform.flipped ?? false) !== (previous.flipped ?? false) ||
       size.width !== this.size.width ||
       size.height !== this.size.height;
     this.transform = transform;
@@ -1059,7 +1064,7 @@ export class Annotix {
     });
     // Two fingers always navigate, even when a tool took the first one: the tool gets a
     // pointercancel and the engine drives the viewport until every finger is lifted.
-    const canPinch = !!viewport.zoomBy && !!viewport.panBy;
+    const canPinch = viewport.zoomBy !== undefined && viewport.panBy !== undefined;
     const onTouch = (event: PointerEvent) => {
       if (event.pointerType !== 'touch') return;
       const rect = viewport.mountElement.getBoundingClientRect();
@@ -1085,13 +1090,13 @@ export class Annotix {
       event.stopImmediatePropagation();
       const [position, b] = this.touches.values();
       if (position && b) {
-        const c: Point = [(position[0] + b[0]) / 2, (position[1] + b[1]) / 2];
-        const d = Math.max(1, Math.hypot(position[0] - b[0], position[1] - b[1]));
+        const center: Point = [(position[0] + b[0]) / 2, (position[1] + b[1]) / 2];
+        const distance = Math.max(1, Math.hypot(position[0] - b[0], position[1] - b[1]));
         if (pinch.ref && event.type === 'pointermove') {
-          viewport.panBy?.(c[0] - pinch.ref.c[0], c[1] - pinch.ref.c[1], true);
-          viewport.zoomBy?.(d / pinch.ref.d, c, true);
+          viewport.panBy?.(center[0] - pinch.ref.center[0], center[1] - pinch.ref.center[1], true);
+          viewport.zoomBy?.(distance / pinch.ref.distance, center, true);
         }
-        pinch.ref = { c, d };
+        pinch.ref = { center, distance };
       } else pinch.ref = null;
       if (this.touches.size === 0) {
         this.pinch = null;
@@ -1169,7 +1174,9 @@ export class Annotix {
               ? pointer.getCoalescedEvents()
               : [];
           if (list.length < 2) return [image];
-          return list.map((c) => screenToImage(transform, c.clientX + dx, c.clientY + dy));
+          return list.map((sample) =>
+            screenToImage(transform, sample.clientX + dx, sample.clientY + dy),
+          );
         },
         preventNavigation: () => {
           prevented = true;
@@ -1187,7 +1194,7 @@ export class Annotix {
     if (this.destroyed) return;
     this.destroyed = true;
     cancelAnimationFrame(this.raf);
-    for (const c of this.cleanups.reverse()) c();
+    for (const cleanup of this.cleanups.reverse()) cleanup();
     this.emitter.clear();
     this.annotations.clear();
     for (const off of this.maskSubs.values()) off();

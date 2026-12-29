@@ -2,7 +2,7 @@ import polygonClipping from 'polygon-clipping';
 import type { Polygon as PcPolygon } from 'polygon-clipping';
 
 /**
- * Polygon fill rule used everywhere in annotix (rendering, hit testing, masks, area):
+ * Polygon fill rule used everywhere in Annotix (rendering, hit testing, masks, area):
  * the first ring is the outer boundary filled with the **nonzero** rule (so a pentagram
  * drawn with crossing edges is a filled star, like SVG/Canvas), and every other ring is a
  * hole subtracted from it.
@@ -11,18 +11,18 @@ export type Rings = readonly (readonly number[])[];
 
 /** Winding number of a flat ring around a point. */
 export function windingNumber(ring: readonly number[], px: number, py: number): number {
-  let w = 0;
-  const n = ring.length / 2;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
+  let winding = 0;
+  const count = ring.length / 2;
+  for (let i = 0, j = count - 1; i < count; j = i++) {
     const xj = ring[j * 2] ?? 0;
     const yj = ring[j * 2 + 1] ?? 0;
     const xi = ring[i * 2] ?? 0;
     const yi = ring[i * 2 + 1] ?? 0;
     if (yj <= py) {
-      if (yi > py && (xi - xj) * (py - yj) - (px - xj) * (yi - yj) > 0) w++;
-    } else if (yi <= py && (xi - xj) * (py - yj) - (px - xj) * (yi - yj) < 0) w--;
+      if (yi > py && (xi - xj) * (py - yj) - (px - xj) * (yi - yj) > 0) winding++;
+    } else if (yi <= py && (xi - xj) * (py - yj) - (px - xj) * (yi - yj) < 0) winding--;
   }
-  return w;
+  return winding;
 }
 
 export function pointInPolygon(rings: Rings, px: number, py: number): boolean {
@@ -60,26 +60,26 @@ const DIRECT_MAX = 128;
  * pair by pair without allocating; larger ones use a sweep over x.
  */
 export function ringSelfIntersects(ring: readonly number[]): boolean {
-  const n = ring.length >> 1;
-  if (n < 4) return false;
-  const r = ring;
-  if (n <= DIRECT_MAX) {
-    for (let i = 0; i < n - 2; i++) {
-      const ax = r[i * 2] ?? 0;
-      const ay = r[i * 2 + 1] ?? 0;
-      const bx = r[i * 2 + 2] ?? 0;
-      const by = r[i * 2 + 3] ?? 0;
+  const count = ring.length >> 1;
+  if (count < 4) return false;
+  const flat = ring;
+  if (count <= DIRECT_MAX) {
+    for (let i = 0; i < count - 2; i++) {
+      const ax = flat[i * 2] ?? 0;
+      const ay = flat[i * 2 + 1] ?? 0;
+      const bx = flat[i * 2 + 2] ?? 0;
+      const by = flat[i * 2 + 3] ?? 0;
       const loX = ax < bx ? ax : bx;
       const hiX = ax < bx ? bx : ax;
       const loY = ay < by ? ay : by;
       const hiY = ay < by ? by : ay;
       // Edge 0 and edge n-1 share vertex 0.
-      for (let j = i + 2, last = i === 0 ? n - 1 : n; j < last; j++) {
-        const j2 = j + 1 === n ? 0 : j + 1;
-        const cx = r[j * 2] ?? 0;
-        const cy = r[j * 2 + 1] ?? 0;
-        const dx = r[j2 * 2] ?? 0;
-        const dy = r[j2 * 2 + 1] ?? 0;
+      for (let j = i + 2, last = i === 0 ? count - 1 : count; j < last; j++) {
+        const j2 = j + 1 === count ? 0 : j + 1;
+        const cx = flat[j * 2] ?? 0;
+        const cy = flat[j * 2 + 1] ?? 0;
+        const dx = flat[j2 * 2] ?? 0;
+        const dy = flat[j2 * 2 + 1] ?? 0;
         if (
           (cx < loX && dx < loX) ||
           (cx > hiX && dx > hiX) ||
@@ -92,70 +92,71 @@ export function ringSelfIntersects(ring: readonly number[]): boolean {
     }
     return false;
   }
-  const lo = new Float64Array(n);
-  const hi = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const a = r[i * 2] ?? 0;
-    const b = r[(i + 1 === n ? 0 : i + 1) * 2] ?? 0;
+  const lo = new Float64Array(count);
+  const hi = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const a = flat[i * 2] ?? 0;
+    const b = flat[(i + 1 === count ? 0 : i + 1) * 2] ?? 0;
     lo[i] = a < b ? a : b;
     hi[i] = a < b ? b : a;
   }
-  const order = new Uint32Array(n);
-  for (let i = 0; i < n; i++) order[i] = i;
+  const order = new Uint32Array(count);
+  for (let i = 0; i < count; i++) order[i] = i;
   order.sort((a, b) => (lo[a] ?? 0) - (lo[b] ?? 0));
-  const active = new Int32Array(n);
-  let m = 0;
-  for (let o = 0; o < n; o++) {
-    const i = order[o] ?? 0;
-    const l = lo[i] ?? 0;
-    for (let k = m - 1; k >= 0; k--)
-      if ((hi[active[k] ?? 0] ?? 0) < l) active[k] = active[--m] ?? 0;
-    const i2 = i + 1 === n ? 0 : i + 1;
-    for (let k = 0; k < m; k++) {
+  const active = new Int32Array(count);
+  let activeCount = 0;
+  for (let position = 0; position < count; position++) {
+    const i = order[position] ?? 0;
+    const left = lo[i] ?? 0;
+    for (let k = activeCount - 1; k >= 0; k--)
+      if ((hi[active[k] ?? 0] ?? 0) < left) active[k] = active[--activeCount] ?? 0;
+    const i2 = i + 1 === count ? 0 : i + 1;
+    for (let k = 0; k < activeCount; k++) {
       const j = active[k] ?? 0;
-      const j2 = j + 1 === n ? 0 : j + 1;
+      const j2 = j + 1 === count ? 0 : j + 1;
       if (j === i2 || i === j2) continue; // adjacent edges share a vertex
       if (
         segmentsCross(
-          r[i * 2] ?? 0,
-          r[i * 2 + 1] ?? 0,
-          r[i2 * 2] ?? 0,
-          r[i2 * 2 + 1] ?? 0,
-          r[j * 2] ?? 0,
-          r[j * 2 + 1] ?? 0,
-          r[j2 * 2] ?? 0,
-          r[j2 * 2 + 1] ?? 0,
+          flat[i * 2] ?? 0,
+          flat[i * 2 + 1] ?? 0,
+          flat[i2 * 2] ?? 0,
+          flat[i2 * 2 + 1] ?? 0,
+          flat[j * 2] ?? 0,
+          flat[j * 2 + 1] ?? 0,
+          flat[j2 * 2] ?? 0,
+          flat[j2 * 2 + 1] ?? 0,
         )
       )
         return true;
     }
-    active[m++] = i;
+    active[activeCount++] = i;
   }
   return false;
 }
 
 /** Whether `resolvePolygon` would change anything (holes or crossing edges). */
-export const polygonNeedsResolve = (rings: Rings): boolean =>
-  rings.length > 1 || (rings[0] !== undefined && ringSelfIntersects(rings[0]));
+export function polygonNeedsResolve(rings: Rings): boolean {
+  return rings.length > 1 || (rings[0] !== undefined && ringSelfIntersects(rings[0]));
+}
 
-const toPc = (ring: readonly number[]): [number, number][] => {
+function toPc(ring: readonly number[]): [number, number][] {
   const out: [number, number][] = [];
   for (let i = 0; i + 1 < ring.length; i += 2) out.push([ring[i] ?? 0, ring[i + 1] ?? 0]);
   const first = out[0];
   if (first) out.push(first);
   return out;
-};
+}
 
-const fromPc = (ring: [number, number][]): number[] => {
+function fromPc(ring: [number, number][]): number[] {
   const out: number[] = [];
   // polygon-clipping closes rings by repeating the first point; drop it.
   for (const [x, y] of ring.slice(0, -1)) out.push(x, y);
   return out;
-};
+}
 
 /**
  * Splits a polygon into simple polygons (no crossing edges, holes inside their outer ring),
- * following the annotix fill rule. Each result is `[outer, ...holes]`.
+ * following the Annotix fill rule. Each result is `[outer, ...holes]`.
  * Returns the input as a single polygon when nothing needs resolving.
  */
 export function resolvePolygon(rings: Rings): number[][][] {
@@ -164,18 +165,18 @@ export function resolvePolygon(rings: Rings): number[][][] {
   if (!polygonNeedsResolve(rings)) return [[outer.slice()]];
   try {
     const subject: PcPolygon = [toPc(outer)];
-    const holes: PcPolygon[] = rings.slice(1).map((h) => [toPc(h)]);
+    const holes: PcPolygon[] = rings.slice(1).map((hole) => [toPc(hole)]);
     const result = holes.length
       ? polygonClipping.difference(subject, ...holes)
       : polygonClipping.union(subject);
     return result.map((poly) => poly.map(fromPc));
   } catch {
     // Degenerate input the clipper can't handle: fall back to the raw rings.
-    return [rings.map((r) => r.slice())];
+    return [rings.map((ring) => ring.slice())];
   }
 }
 
-/** Resolved simple pieces of a polygon in polygon-clipping form (annotix fill rule). */
+/** Resolved simple pieces of a polygon in polygon-clipping form (Annotix fill rule). */
 function toPcMulti(rings: Rings): PcPolygon[] {
   return resolvePolygon(rings).map((poly) => poly.map(toPc));
 }
@@ -188,33 +189,33 @@ function toPcMulti(rings: Rings): PcPolygon[] {
 export function polygonUnion(...polys: Rings[]): number[][][] {
   const [first, ...rest] = polys.flatMap(toPcMulti);
   if (!first) return [];
-  return polygonClipping.union(first, ...rest).map((p) => p.map(fromPc));
+  return polygonClipping.union(first, ...rest).map((polygon) => polygon.map(fromPc));
 }
 
 export function polygonDifference(subject: Rings, ...clips: Rings[]): number[][][] {
   const subj = toPcMulti(subject);
   if (!subj.length) return [];
   const cl = clips.flatMap(toPcMulti);
-  return polygonClipping.difference(subj, ...cl).map((p) => p.map(fromPc));
+  return polygonClipping.difference(subj, ...cl).map((polygon) => polygon.map(fromPc));
 }
 
 export function polygonIntersection(a: Rings, b: Rings): number[][][] {
   const pa = toPcMulti(a);
   const pb = toPcMulti(b);
   if (!pa.length || !pb.length) return [];
-  return polygonClipping.intersection(pa, pb).map((p) => p.map(fromPc));
+  return polygonClipping.intersection(pa, pb).map((polygon) => polygon.map(fromPc));
 }
 
 function ringArea(ring: readonly number[]): number {
   let a = 0;
-  const n = ring.length / 2;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
+  const count = ring.length / 2;
+  for (let i = 0, j = count - 1; i < count; j = i++) {
     a += (ring[j * 2] ?? 0) * (ring[i * 2 + 1] ?? 0) - (ring[i * 2] ?? 0) * (ring[j * 2 + 1] ?? 0);
   }
   return Math.abs(a / 2);
 }
 
-/** Filled area in image px², following the annotix fill rule. */
+/** Filled area in image px², following the Annotix fill rule. */
 export function polygonArea(rings: Rings): number {
   let total = 0;
   for (const poly of resolvePolygon(rings)) {
@@ -227,7 +228,7 @@ export function polygonArea(rings: Rings): number {
 
 /**
  * Horizontal spans [x0, x1, x0, x1, ...] (sorted, float) where row `py` is inside
- * the polygon under the annotix fill rule. Used for rasterizing into masks.
+ * the polygon under the Annotix fill rule. Used for rasterizing into masks.
  */
 export function polygonRowSpans(rings: Rings, py: number): number[] {
   const outer = rings[0];
@@ -241,26 +242,26 @@ export function polygonRowSpans(rings: Rings, py: number): number[] {
 }
 
 function nonzeroSpans(ring: readonly number[], py: number): number[] {
-  const xs: { x: number; d: number }[] = [];
-  const n = ring.length / 2;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
+  const xs: { x: number; direction: number }[] = [];
+  const count = ring.length / 2;
+  for (let i = 0, j = count - 1; i < count; j = i++) {
     const ay = ring[j * 2 + 1] ?? 0;
     const by = ring[i * 2 + 1] ?? 0;
     if (ay > py !== by > py) {
       const ax = ring[j * 2] ?? 0;
       const bx = ring[i * 2] ?? 0;
-      xs.push({ x: ax + ((py - ay) * (bx - ax)) / (by - ay), d: by > ay ? 1 : -1 });
+      xs.push({ x: ax + ((py - ay) * (bx - ax)) / (by - ay), direction: by > ay ? 1 : -1 });
     }
   }
   xs.sort((a, b) => a.x - b.x);
   const out: number[] = [];
-  let w = 0;
+  let winding = 0;
   let start = 0;
-  for (const c of xs) {
-    const was = w;
-    w += c.d;
-    if (was === 0 && w !== 0) start = c.x;
-    else if (was !== 0 && w === 0) out.push(start, c.x);
+  for (const crossing of xs) {
+    const was = winding;
+    winding += crossing.direction;
+    if (was === 0 && winding !== 0) start = crossing.x;
+    else if (was !== 0 && winding === 0) out.push(start, crossing.x);
   }
   return out;
 }
@@ -270,18 +271,18 @@ function subtractSpans(a: number[], b: number[]): number[] {
   const out: number[] = [];
   let j = 0;
   for (let i = 0; i < a.length; i += 2) {
-    let s = a[i] ?? 0;
-    const e = a[i + 1] ?? 0;
-    while (j < b.length && (b[j + 1] ?? 0) <= s) j += 2;
+    let from = a[i] ?? 0;
+    const to = a[i + 1] ?? 0;
+    while (j < b.length && (b[j + 1] ?? 0) <= from) j += 2;
     let k = j;
-    while (k < b.length && (b[k] ?? 0) < e) {
+    while (k < b.length && (b[k] ?? 0) < to) {
       const bs = b[k] ?? 0;
       const be = b[k + 1] ?? 0;
-      if (bs > s) out.push(s, bs);
-      s = Math.max(s, be);
+      if (bs > from) out.push(from, bs);
+      from = Math.max(from, be);
       k += 2;
     }
-    if (s < e) out.push(s, e);
+    if (from < to) out.push(from, to);
   }
   return out;
 }

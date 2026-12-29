@@ -27,8 +27,8 @@ const ICONS = {
   eraser: Eraser,
   measure: Ruler,
   wand: WandSparkles,
-  sun: Sun,
-  moon: Moon,
+  light: Sun,
+  dark: Moon,
   keyboard: Keyboard,
   show: Eye,
   hide: EyeOff,
@@ -37,6 +37,6 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 export function Icon({ name }: { name: IconName }) {
-  const C = ICONS[name];
-  return <C aria-hidden="true" focusable="false" size={16} strokeWidth={1.75} />;
+  const Glyph = ICONS[name];
+  return <Glyph aria-hidden="true" focusable="false" size="1em" strokeWidth={1.75} />;
 }

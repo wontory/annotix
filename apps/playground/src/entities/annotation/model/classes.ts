@@ -7,6 +7,7 @@ export const CLASSES = [
 ] as const;
 
 export const classColor = (id: string | undefined) =>
-  CLASSES.find((c) => c.id === id)?.color ?? 0xffffff;
+  CLASSES.find((labelClass) => labelClass.id === id)?.color ?? 0xffffff;
 
-export const className = (id?: string) => CLASSES.find((c) => c.id === id)?.name ?? id ?? '';
+export const className = (id?: string) =>
+  CLASSES.find((labelClass) => labelClass.id === id)?.name ?? id ?? '';

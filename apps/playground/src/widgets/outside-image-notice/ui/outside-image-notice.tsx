@@ -4,16 +4,14 @@ import { clipToImage } from '@/features/convert-shape';
 import type { History } from '@/shared/lib';
 import { Alert, Button, ButtonGrid } from '@/shared/ui';
 
-/** Warns about labels outside the image and offers to fix them. */
-export function OutsideImageNotice({
-  engine,
-  history,
-  ids,
-}: {
+export interface OutsideImageNoticeProps {
   engine: Annotix;
   history: History | undefined;
   ids: string[];
-}) {
+}
+
+/** Warns about labels outside the image and offers to fix them. */
+export function OutsideImageNotice({ engine, history, ids }: OutsideImageNoticeProps) {
   if (!ids.length) return null;
   return (
     <Alert

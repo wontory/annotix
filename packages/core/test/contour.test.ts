@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { bitmapToPolygons, MaskData, maskToPolygons, polygonArea } from '../src';
 
-const set = (mask: MaskData, x: number, y: number, w: number, h: number, v = 255) =>
-  mask.paintPolygon([[x, y, x + w, y, x + w, y + h, x, y + h]], v);
+const set = (mask: MaskData, x: number, y: number, width: number, height: number, value = 255) =>
+  mask.paintPolygon([[x, y, x + width, y, x + width, y + height, x, y + height]], value);
 
 describe('maskToPolygons', () => {
   it('traces a rectangle as 4 corners', () => {
@@ -27,7 +27,7 @@ describe('maskToPolygons', () => {
     const big = polys[0] ?? [];
     expect(big).toHaveLength(2);
     expect(polygonArea(big)).toBe(100 * 100 - 20 * 20);
-    expect(polys.map((p) => p.length)).toEqual([2, 1, 1]);
+    expect(polys.map((polygon) => polygon.length)).toEqual([2, 1, 1]);
   });
 
   it('joins diagonal pixels (8-connected) and honors value / minArea', () => {

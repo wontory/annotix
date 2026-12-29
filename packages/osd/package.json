@@ -1,7 +1,7 @@
 {
   "name": "@annotix/osd",
   "version": "0.1.0",
-  "description": "OpenSeadragon viewport adapter for annotix.",
+  "description": "OpenSeadragon viewport adapter for Annotix.",
   "keywords": [
     "annotation",
     "annotix",

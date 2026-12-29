@@ -165,7 +165,7 @@ const radioGroupRecipe = sva({
   defaultVariants: { size: 'md' },
 });
 
-type Ctx = { api: radio.Api; s: ReturnType<typeof radioGroupRecipe> };
+type Ctx = { api: radio.Api; styles: ReturnType<typeof radioGroupRecipe> };
 const RadioContext = createContext<Ctx | null>(null);
 
 export interface RadioGroupProps {
@@ -191,12 +191,12 @@ export function RadioGroup({
   const service = useMachine(radio.machine, {
     id: useId(),
     value,
-    onValueChange: (d) => d.value !== null && onValueChange(d.value),
+    onValueChange: (details) => details.value !== null && onValueChange(details.value),
   });
   const api = radio.connect(service, normalizeProps);
   const s = radioGroupRecipe({ size });
   return (
-    <RadioContext value={{ api, s }}>
+    <RadioContext value={{ api, styles: s }}>
       <div {...api.getRootProps()} className={cx(s.root, className)}>
         <span {...api.getLabelProps()} className={s.label} hidden={!showLabel}>
           {label}
@@ -217,7 +217,7 @@ export interface RadioItemProps {
 export function RadioItem({ value, children, className, textClassName }: RadioItemProps) {
   const ctx = use(RadioContext);
   if (!ctx) throw new Error('RadioItem must be inside RadioGroup');
-  const { api, s } = ctx;
+  const { api, styles: s } = ctx;
   return (
     <label {...api.getItemProps({ value })} className={cx(s.item, className)}>
       <input {...api.getItemHiddenInputProps({ value })} />

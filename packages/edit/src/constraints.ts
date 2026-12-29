@@ -16,17 +16,21 @@ import type { ConstrainContext } from './editor';
  * (rotated boxes, ellipses). Shapes already sticking out may still be edited back in.
  * Masks and custom shapes are left alone.
  */
-export function keepInside(rect: Rect | (() => Rect)) {
-  return (next: Annotation, prev: Annotation, ctx: ConstrainContext): Annotation | undefined => {
+export function keepInside(
+  rect: Rect | (() => Rect),
+): (next: Annotation, previous: Annotation, ctx: ConstrainContext) => Annotation | undefined {
+  return (next, previous, ctx) => {
     const box = typeof rect === 'function' ? rect() : rect;
     const shape = next.shape;
     if (!isBuiltinShape(shape) || shapeInsideRect(shape, box)) return next;
     const bounds = shapeBounds(shape);
     if (!bounds) return next;
     // Already outside before this step: don't trap it, only refuse to make it worse.
-    if (!shapeInsideRect(prev.shape, box)) {
-      const pb = shapeBounds(prev.shape);
-      return pb && overflow(bounds, box) <= overflow(pb, box) + 1e-9 ? next : prev;
+    if (!shapeInsideRect(previous.shape, box)) {
+      const previousBounds = shapeBounds(previous.shape);
+      return previousBounds && overflow(bounds, box) <= overflow(previousBounds, box) + 1e-9
+        ? next
+        : previous;
     }
     if (ctx.action === 'move') {
       const dx =
@@ -40,27 +44,27 @@ export function keepInside(rect: Rect | (() => Rect)) {
       return { ...next, shape: translateShape(shape, dx, dy) };
     }
     const clamp = (points: readonly number[]) =>
-      points.map((v, i) =>
+      points.map((value, i) =>
         i % 2 === 0
-          ? Math.min(box.x + box.width, Math.max(box.x, v))
-          : Math.min(box.y + box.height, Math.max(box.y, v)),
+          ? Math.min(box.x + box.width, Math.max(box.x, value))
+          : Math.min(box.y + box.height, Math.max(box.y, value)),
       );
     switch (shape.type) {
       case 'bbox':
-        if (shape.rotation) return prev;
-        return { ...next, shape: clipShapeToRect(shape, box)[0] ?? prev.shape };
+        if (shape.rotation) return previous;
+        return { ...next, shape: clipShapeToRect(shape, box)[0] ?? previous.shape };
       case 'polygon':
         return { ...next, shape: { ...shape, rings: shape.rings.map(clamp) } };
       case 'polyline':
       case 'keypoints':
         return { ...next, shape: { ...shape, points: clamp(shape.points) } };
       default:
-        return prev;
+        return previous;
     }
   };
 }
 
-/** Total px the rect sticks out of `r` on all sides. */
+/** Total px `bounds` sticks out of `rect` on all sides. */
 function overflow(bounds: Rect, rect: Rect): number {
   return (
     Math.max(0, rect.x - bounds.x) +

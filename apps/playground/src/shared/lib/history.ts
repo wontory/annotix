@@ -2,7 +2,7 @@ import type { Annotation, MaskData, MaskPatch } from '@annotix/core';
 import type { Annotix } from '@annotix/pixi';
 
 /**
- * Undo/redo lives in the app, not in annotix. This is one simple way to do it.
+ * Undo/redo lives in the app, not in Annotix. This is one simple way to do it.
  */
 export type HistoryEntry =
   | { kind: 'add'; annotation: Annotation }
@@ -12,16 +12,16 @@ export type HistoryEntry =
   | { kind: 'group'; entries: HistoryEntry[] };
 
 export class History {
-  private undoStack: HistoryEntry[] = [];
-  private redoStack: HistoryEntry[] = [];
+  private readonly undoStack: HistoryEntry[] = [];
+  private readonly redoStack: HistoryEntry[] = [];
   private open: HistoryEntry[] | undefined;
   /**
    * `onRestore` runs for every annotation an undo or redo writes back, for whatever the app keeps
    * next to it (here: the color of a relabeled mask).
    */
   constructor(
-    private engine: Annotix,
-    private onRestore?: (annotation: Annotation) => void,
+    private readonly engine: Annotix,
+    private readonly onRestore?: (annotation: Annotation) => void,
   ) {}
 
   push(entry: HistoryEntry): void {
@@ -66,29 +66,29 @@ export class History {
     this.undoStack.push(entry);
   }
 
-  private apply(entry: HistoryEntry, dir: 'undo' | 'redo'): void {
+  private apply(entry: HistoryEntry, direction: 'undo' | 'redo'): void {
     const engine = this.engine;
     switch (entry.kind) {
       case 'add':
-        if (dir === 'undo') engine.remove(entry.annotation.id);
+        if (direction === 'undo') engine.remove(entry.annotation.id);
         else engine.add(entry.annotation);
         break;
       case 'remove':
-        if (dir === 'undo') engine.add(entry.annotation);
+        if (direction === 'undo') engine.add(entry.annotation);
         else engine.remove(entry.annotation.id);
         break;
       case 'change': {
-        const annotation = dir === 'undo' ? entry.before : entry.after;
+        const annotation = direction === 'undo' ? entry.before : entry.after;
         engine.update(annotation);
         this.onRestore?.(annotation);
         break;
       }
       case 'mask':
-        entry.mask.applyPatch(entry.patch, dir);
+        entry.mask.applyPatch(entry.patch, direction);
         break;
       case 'group': {
-        const list = dir === 'undo' ? [...entry.entries].reverse() : entry.entries;
-        for (const x of list) this.apply(x, dir);
+        const list = direction === 'undo' ? [...entry.entries].reverse() : entry.entries;
+        for (const child of list) this.apply(child, direction);
         break;
       }
     }

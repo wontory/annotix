@@ -10,12 +10,12 @@ export function useClassCounts(engine: Annotix | undefined): Map<string, number>
     if (!engine) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const recount = () => {
-      const m = new Map<string, number>();
+      const counts = new Map<string, number>();
       engine.forEach((annotation) => {
         if (!isPrediction(annotation))
-          m.set(annotation.classId ?? '', (m.get(annotation.classId ?? '') ?? 0) + 1);
+          counts.set(annotation.classId ?? '', (counts.get(annotation.classId ?? '') ?? 0) + 1);
       });
-      setCounts(m);
+      setCounts(counts);
     };
     recount();
     const off = engine.on('change', () => {

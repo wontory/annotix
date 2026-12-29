@@ -7,6 +7,7 @@ interface Handler {
   priority: number;
 }
 
+/** Typed event emitter; listeners with a higher priority run first. */
 export class Emitter<E extends EventMap> {
   private handlers = new Map<keyof E, Handler[]>();
 
@@ -17,10 +18,10 @@ export class Emitter<E extends EventMap> {
       list = [];
       this.handlers.set(event, list);
     }
-    const h: Handler = { fn: handler, priority };
+    const entry: Handler = { fn: handler, priority };
     const i = list.findIndex((x) => x.priority < priority);
-    if (i < 0) list.push(h);
-    else list.splice(i, 0, h);
+    if (i < 0) list.push(entry);
+    else list.splice(i, 0, entry);
     return () => this.off(event, handler);
   }
 
@@ -35,8 +36,8 @@ export class Emitter<E extends EventMap> {
   emit<K extends keyof E>(event: K, payload: E[K], stopped?: () => boolean): void {
     const list = this.handlers.get(event);
     if (!list) return;
-    for (const h of Array.from(list)) {
-      h.fn(payload);
+    for (const entry of Array.from(list)) {
+      entry.fn(payload);
       if (stopped?.()) return;
     }
   }

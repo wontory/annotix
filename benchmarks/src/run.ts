@@ -2,7 +2,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-import type { Annotation, Rect } from '@annotix/core';
 import {
   intersects,
   MaskData,
@@ -13,15 +12,16 @@ import {
   simplifyFlat,
   SpatialIndex,
 } from '@annotix/core';
-import type { DrawContext, ShapeRenderer } from '@annotix/pixi';
+import type { Annotation, Rect } from '@annotix/core';
 import { buildDot, builtinShapes, MeshBuilder, packColor, resolveStyle } from '@annotix/pixi';
+import type { DrawContext, ShapeRenderer } from '@annotix/pixi';
 
 import { blob, IMAGE, makeAnnotations, random } from './data';
 import { allResults, measure, record, toMarkdown } from './harness';
 
 const quick = process.argv.includes('--quick');
 const sizes = quick ? [10_000, 100_000] : [10_000, 100_000, 300_000];
-const label = (n: number) => `${n / 1000}K`;
+const label = (count: number) => `${count / 1000}K`;
 const kilobytes = (bytes: number) => Math.round(bytes / 102.4) / 10;
 
 interface Item {
@@ -37,21 +37,21 @@ function itemsOf(annotations: readonly Annotation[]): Item[] {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
+// ---------- spatial index ----------
 
-function indexBenchmarks(n: number): void {
-  const group = `Spatial index, ${label(n)} annotations`;
-  const annotations = makeAnnotations(n);
+function indexBenchmarks(count: number): void {
+  const group = `Spatial index, ${label(count)} annotations`;
+  const annotations = makeAnnotations(count);
   const items = itemsOf(annotations);
   measure(group, 'bounds of every shape', () => itemsOf(annotations));
   measure(group, 'load', () => new SpatialIndex().load(items));
 
   const index = new SpatialIndex();
   index.load(items);
-  const r = random(7);
+  const nextRandom = random(7);
   const at = (size: number): Rect => ({
-    x: r() * (IMAGE.width - size),
-    y: r() * (IMAGE.height - size),
+    x: nextRandom() * (IMAGE.width - size),
+    y: nextRandom() * (IMAGE.height - size),
     width: size,
     height: size,
   });
@@ -106,7 +106,7 @@ function indexBenchmarks(n: number): void {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
+// ---------- mesh building ----------
 
 function rendererOf(annotation: Annotation): ShapeRenderer {
   const renderer = builtinShapes[annotation.shape.type];
@@ -114,9 +114,9 @@ function rendererOf(annotation: Annotation): ShapeRenderer {
   return renderer;
 }
 
-function meshBenchmarks(n: number): void {
-  const group = `Mesh building, ${label(n)} annotations`;
-  const annotations = makeAnnotations(n);
+function meshBenchmarks(count: number): void {
+  const group = `Mesh building, ${label(count)} annotations`;
+  const annotations = makeAnnotations(count);
   const boxes = itemsOf(annotations);
   const style = resolveStyle({
     stroke: 0x3b82f6,
@@ -145,7 +145,7 @@ function meshBenchmarks(n: number): void {
         mesh.colors.byteLength +
         mesh.indices.byteLength;
     };
-    for (let i = 0; i < annotations.length; i += 1) {
+    for (let i = 0; i < annotations.length; i++) {
       each(out, i);
       if (out.vertexCount >= partVertices) flush();
     }
@@ -173,7 +173,7 @@ function meshBenchmarks(n: number): void {
   record(group, 'geometry, dots', Math.round(dots() / 1024 ** 2), 'value: MB');
 }
 
-// ---------------------------------------------------------------------------------------------
+// ---------- masks ----------
 
 function maskBenchmarks(): void {
   const group = 'Masks, 200,000 × 200,000 px image';
@@ -220,9 +220,9 @@ function maskBenchmarks(): void {
   );
 
   fresh();
-  const r = random(5);
-  for (let i = 0; i < 1000; i += 1)
-    mask.paintPolygon([blob(r() * IMAGE.width, r() * IMAGE.height, 200, 40, r)]);
+  const next = random(5);
+  for (let i = 0; i < 1000; i++)
+    mask.paintPolygon([blob(next() * IMAGE.width, next() * IMAGE.height, 200, 40, next)]);
   mask.compact(-1);
   const cells = mask.memory();
   record(
@@ -255,7 +255,7 @@ function maskBenchmarks(): void {
   measure(group, 'mask of 2,000 px to polygons', () => maskToPolygons(outline));
 }
 
-// ---------------------------------------------------------------------------------------------
+// ---------- polygon tools ----------
 
 function geometryBenchmarks(): void {
   const group = 'Polygon tools';
@@ -272,11 +272,11 @@ function geometryBenchmarks(): void {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
+// ---------- run ----------
 
 const started = Date.now();
-for (const n of sizes) indexBenchmarks(n);
-for (const n of sizes) meshBenchmarks(n);
+for (const count of sizes) indexBenchmarks(count);
+for (const count of sizes) meshBenchmarks(count);
 maskBenchmarks();
 geometryBenchmarks();
 

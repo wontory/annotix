@@ -1,16 +1,17 @@
-import type { MaskData } from './mask';
-import type { BBoxShape } from './types';
+import type { MaskData } from '../mask/mask';
+import type { BBoxShape } from '../types';
 
 /** Convex hull of a flat point list (monotone chain), counter-clockwise in y-down, flat. */
 export function convexHull(points: readonly number[]): number[] {
-  const n = points.length / 2;
-  if (n < 3) return points.slice();
-  const index = Array.from({ length: n }, (_, i) => i);
-  const X = (i: number) => points[i * 2] ?? 0;
-  const Y = (i: number) => points[i * 2 + 1] ?? 0;
-  index.sort((a, b) => X(a) - X(b) || Y(a) - Y(b));
-  const cross = (o: number, a: number, b: number) =>
-    (X(a) - X(o)) * (Y(b) - Y(o)) - (Y(a) - Y(o)) * (X(b) - X(o));
+  const count = points.length / 2;
+  if (count < 3) return points.slice();
+  const index = Array.from({ length: count }, (_, i) => i);
+  const xOf = (i: number) => points[i * 2] ?? 0;
+  const yOf = (i: number) => points[i * 2 + 1] ?? 0;
+  index.sort((a, b) => xOf(a) - xOf(b) || yOf(a) - yOf(b));
+  const cross = (origin: number, a: number, b: number) =>
+    (xOf(a) - xOf(origin)) * (yOf(b) - yOf(origin)) -
+    (yOf(a) - yOf(origin)) * (xOf(b) - xOf(origin));
   const lower: number[] = [];
   for (const i of index) {
     while (
@@ -33,7 +34,7 @@ export function convexHull(points: readonly number[]): number[] {
   lower.pop();
   upper.pop();
   const out: number[] = [];
-  for (const i of [...lower, ...upper]) out.push(X(i), Y(i));
+  for (const i of [...lower, ...upper]) out.push(xOf(i), yOf(i));
   return out;
 }
 
@@ -42,12 +43,12 @@ export function convexHull(points: readonly number[]): number[] {
  * as a `BBoxShape` with `rotation` in (-π/2, π/2]. Like OpenCV's minAreaRect.
  */
 export function minAreaRect(points: readonly number[]): BBoxShape | undefined {
-  const h = convexHull(points);
-  const n = h.length / 2;
-  if (n === 0) return undefined;
-  if (n < 3) {
-    const xs = h.filter((_, i) => i % 2 === 0);
-    const ys = h.filter((_, i) => i % 2 === 1);
+  const hull = convexHull(points);
+  const count = hull.length / 2;
+  if (count === 0) return undefined;
+  if (count < 3) {
+    const xs = hull.filter((_, i) => i % 2 === 0);
+    const ys = hull.filter((_, i) => i % 2 === 1);
     const x = Math.min(...xs);
     const y = Math.min(...ys);
     return { type: 'bbox', x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
@@ -55,17 +56,17 @@ export function minAreaRect(points: readonly number[]): BBoxShape | undefined {
   let best:
     | {
         area: number;
-        a: number;
+        angle: number;
         minU: number;
         maxU: number;
         minV: number;
         maxV: number;
       }
     | undefined;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const ex = (h[j * 2] ?? 0) - (h[i * 2] ?? 0);
-    const ey = (h[j * 2 + 1] ?? 0) - (h[i * 2 + 1] ?? 0);
+  for (let i = 0; i < count; i++) {
+    const j = (i + 1) % count;
+    const ex = (hull[j * 2] ?? 0) - (hull[i * 2] ?? 0);
+    const ey = (hull[j * 2 + 1] ?? 0) - (hull[i * 2 + 1] ?? 0);
     if (ex === 0 && ey === 0) continue;
     const a = Math.atan2(ey, ex);
     const cos = Math.cos(a);
@@ -74,22 +75,22 @@ export function minAreaRect(points: readonly number[]): BBoxShape | undefined {
     let maxU = -Infinity;
     let minV = Infinity;
     let maxV = -Infinity;
-    for (let k = 0; k < n; k++) {
-      const px = h[k * 2] ?? 0;
-      const py = h[k * 2 + 1] ?? 0;
-      const u = px * cos + py * sin;
-      const v = -px * sin + py * cos;
-      if (u < minU) minU = u;
-      if (u > maxU) maxU = u;
-      if (v < minV) minV = v;
-      if (v > maxV) maxV = v;
+    for (let k = 0; k < count; k++) {
+      const px = hull[k * 2] ?? 0;
+      const py = hull[k * 2 + 1] ?? 0;
+      const along = px * cos + py * sin;
+      const across = -px * sin + py * cos;
+      if (along < minU) minU = along;
+      if (along > maxU) maxU = along;
+      if (across < minV) minV = across;
+      if (across > maxV) maxV = across;
     }
     const area = (maxU - minU) * (maxV - minV);
-    if (!best || area < best.area) best = { area, a, minU, maxU, minV, maxV };
+    if (!best || area < best.area) best = { area, angle: a, minU, maxU, minV, maxV };
   }
   if (!best) return undefined;
-  let { a } = best;
-  let w = best.maxU - best.minU;
+  let { angle: a } = best;
+  let width = best.maxU - best.minU;
   let hh = best.maxV - best.minV;
   const cu = (best.minU + best.maxU) / 2;
   const cv = (best.minV + best.maxV) / 2;
@@ -102,12 +103,12 @@ export function minAreaRect(points: readonly number[]): BBoxShape | undefined {
   while (a <= -Math.PI / 2) a += Math.PI;
   if (a > Math.PI / 4) {
     a -= Math.PI / 2;
-    [w, hh] = [hh, w];
+    [width, hh] = [hh, width];
   } else if (a <= -Math.PI / 4) {
     a += Math.PI / 2;
-    [w, hh] = [hh, w];
+    [width, hh] = [hh, width];
   }
-  return { type: 'bbox', x: cx - w / 2, y: cy - hh / 2, width: w, height: hh, rotation: a };
+  return { type: 'bbox', x: cx - width / 2, y: cy - hh / 2, width: width, height: hh, rotation: a };
 }
 
 /**

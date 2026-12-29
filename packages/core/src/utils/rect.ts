@@ -1,6 +1,8 @@
-import type { Rect } from './types';
+import type { Rect } from '../types';
 
-export const emptyRect = (): Rect => ({ x: 0, y: 0, width: 0, height: 0 });
+export function emptyRect(): Rect {
+  return { x: 0, y: 0, width: 0, height: 0 };
+}
 
 export function rectFromPoints(flat: readonly number[]): Rect {
   let minX = Number.POSITIVE_INFINITY;
@@ -44,13 +46,13 @@ export function expandRect(rect: Rect, by: number): Rect {
 }
 
 export function scaleRectAroundCenter(rect: Rect, factor: number): Rect {
-  const w = rect.width * factor;
-  const h = rect.height * factor;
+  const width = rect.width * factor;
+  const height = rect.height * factor;
   return {
-    x: rect.x + (rect.width - w) / 2,
-    y: rect.y + (rect.height - h) / 2,
-    width: w,
-    height: h,
+    x: rect.x + (rect.width - width) / 2,
+    y: rect.y + (rect.height - height) / 2,
+    width: width,
+    height: height,
   };
 }
 

@@ -1,4 +1,4 @@
-import type { Point, Rect, Size, ViewTransform } from './types';
+import type { Point, Rect, Size, ViewTransform } from '../types';
 
 export function imageToScreen(transform: ViewTransform, x: number, y: number): Point {
   const cos = Math.cos(transform.rotation);
@@ -44,7 +44,7 @@ export function transformsEqual(a: ViewTransform, b: ViewTransform): boolean {
     a.y === b.y &&
     a.scale === b.scale &&
     a.rotation === b.rotation &&
-    !!a.flipped === !!b.flipped
+    (a.flipped ?? false) === (b.flipped ?? false)
   );
 }
 

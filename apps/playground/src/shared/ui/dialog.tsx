@@ -122,7 +122,7 @@ export function Dialog({ open, onOpenChange, title, children, footer }: DialogPr
   const service = useMachine(dialog.machine, {
     id: useId(),
     open,
-    onOpenChange: (d) => onOpenChange(d.open),
+    onOpenChange: (details) => onOpenChange(details.open),
   });
   const api = dialog.connect(service, normalizeProps);
   if (!api.open) return null;

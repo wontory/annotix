@@ -16,15 +16,15 @@ describe('geometry', () => {
     expect(hitBBox(box, 95, 5, 0)).toBe(false);
   });
   it('excludes polygon holes', () => {
-    const p = {
+    const polygon = {
       type: 'polygon' as const,
       rings: [
         [0, 0, 10, 0, 10, 10, 0, 10],
         [4, 4, 6, 4, 6, 6, 4, 6],
       ],
     };
-    expect(hitPolygon(p, 2, 2, 0)).toBe(true);
-    expect(hitPolygon(p, 5, 5, 0)).toBe(false);
+    expect(hitPolygon(polygon, 2, 2, 0)).toBe(true);
+    expect(hitPolygon(polygon, 5, 5, 0)).toBe(false);
   });
   it('bounds of a rotated ellipse', () => {
     const bounds = ellipseBounds({

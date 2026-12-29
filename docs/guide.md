@@ -1,4 +1,4 @@
-# annotix guide
+# Annotix guide
 
 The full API by topic, beyond the [quick start](../README.md#quick-start). For how it works inside, see [Architecture](architecture.md).
 
@@ -27,7 +27,10 @@ import { createAnnotix, createImageViewport } from '@annotix/pixi';
 
 const engine = await createAnnotix({
   viewport: await createImageViewport({ element, source: '/photo.jpg' }), // or createOsdViewport
-  style: (a, state) => ({ stroke: colors[a.classId], strokeWidth: state.selected ? 3 : 1.5 }),
+  style: (annotation, state) => ({
+    stroke: colors[annotation.classId],
+    strokeWidth: state.selected ? 3 : 1.5,
+  }),
   shapes: { arrow: arrowRenderer }, // your own shape types
   hitTolerance: 4, // screen px around a shape that still counts as a hit
   chunkSize: 2048, // image px per chunk edge
@@ -62,8 +65,8 @@ const base = classStyle({ colors: { cell: 0x4c8dff, vessel: 0x33c48d }, hidden: 
 engine.setStyle(
   compareStyle({
     base,
-    isPrediction: (a) => (a.data as Meta).source === 'model',
-    score: (a) => (a.data as Meta).score,
+    isPrediction: (annotation) => (annotation.data as Meta).source === 'model',
+    score: (annotation) => (annotation.data as Meta).score,
     minScore: 0.5, // when the slider moves, call setStyle again with the new value
     fadeByScore: true, // fade by confidence
     show: 'both', // 'truth' | 'predictions'
@@ -71,23 +74,25 @@ engine.setStyle(
 );
 
 // Onion skin: add the other frame's annotations under their own ids and set a state flag
-engine.add(prevFrame.map((a) => ({ ...a, id: `prev:${a.id}` })));
+engine.add(previousFrame.map((annotation) => ({ ...annotation, id: `previous:${annotation.id}` })));
 engine.setState(ids, { ghost: true });
 engine.setStyle(ghostStyle(base, { alpha: 0.35 })); // faint and dashed
-engine.hitTest(p, { filter: (a) => !engine.getState(a.id).ghost }); // keep them out of selection
+engine.hitTest(point, { filter: (annotation) => !engine.getState(annotation.id).ghost }); // keep them out of selection
 ```
 
-Dashes are available to any style function as `style.dash` (`[on px, off px]`, in screen px). Chunks containing dashes are rebuilt when the zoom changes, so give them only to the shapes that need them. Custom shapes can draw the same dashes with `drawPath(g, points, closed, style, ctx)` (Graphics) and `MeshBuilder.strokeDashed`.
+Dashes are available to any style function as `style.dash` (`[on px, off px]`, in screen px). Chunks containing dashes are rebuilt when the zoom changes, so give them only to the shapes that need them. Custom shapes can draw the same dashes with `drawPath(graphics, points, closed, style, ctx)` (Graphics) and `MeshBuilder.strokeDashed`.
 
 ## Masks as objects
 
 A `{ type: 'mask', maskId }` shape turns a mask into an annotation. Selection, hover, hit testing and decorators work as usual, and painting updates its bounds by recomputing only the tiles that changed.
 
 ```ts
-const m = new MaskData(imageSize);
-engine.addMask('m1', m, { color: 0xff5c5c, alpha: 0.45 });
+import { MaskData } from '@annotix/core';
+
+const mask = new MaskData(imageSize);
+engine.addMask('m1', mask, { color: 0xff5c5c, alpha: 0.45 });
 engine.add({ id: 'm1', classId: 'tumor', shape: { type: 'mask', maskId: 'm1' } });
-m.paintStroke(x0, y0, x1, y1, r); // the annotation's bounds and hit area follow
+mask.paintStroke(x0, y0, x1, y1, radius); // the annotation's bounds and hit area follow
 ```
 
 - A selected or hovered mask annotation is drawn stronger, with its bounds outlined
@@ -113,24 +118,50 @@ m.paintStroke(x0, y0, x1, y1, r); // the annotation's bounds and hit area follow
 ## Extending
 
 ```ts
-engine.registerShape('cross', {
-  bounds: (s) => ({ x: s.x - s.r, y: s.y - s.r, width: s.r * 2, height: s.r * 2 }),
-  hitTest: (s, x, y, tol) => Math.hypot(x - s.x, y - s.y) <= s.r + tol,
-  draw: (g, s, style, ctx) => {
-    g.moveTo(s.x - s.r, s.y)
-      .lineTo(s.x + s.r, s.y)
-      .moveTo(s.x, s.y - s.r)
-      .lineTo(s.x, s.y + s.r);
-    g.stroke({ color: style.stroke ?? 0xffffff, width: style.strokeWidth * ctx.pixel });
+import { packColor } from '@annotix/pixi';
+
+interface CrossShape {
+  type: 'cross';
+  x: number;
+  y: number;
+  radius: number;
+}
+
+engine.registerShape<CrossShape>('cross', {
+  bounds: (shape) => ({
+    x: shape.x - shape.radius,
+    y: shape.y - shape.radius,
+    width: shape.radius * 2,
+    height: shape.radius * 2,
+  }),
+  hitTest: (shape, x, y, tolerance) =>
+    Math.hypot(x - shape.x, y - shape.y) <= shape.radius + tolerance,
+  draw: (graphics, shape, style, ctx) => {
+    graphics
+      .moveTo(shape.x - shape.radius, shape.y)
+      .lineTo(shape.x + shape.radius, shape.y)
+      .moveTo(shape.x, shape.y - shape.radius)
+      .lineTo(shape.x, shape.y + shape.radius);
+    graphics.stroke({ color: style.stroke ?? 0xffffff, width: style.strokeWidth * ctx.pixel });
   },
   // Optional fast path for chunks: when present, chunks write triangles with it instead of
   // using Graphics (several times less build time and memory at hundreds of thousands of
   // shapes). The selected/hovered look is still drawn with `draw`.
   // Positions are image px; pass stroke widths in screen px as they are (the shader applies the zoom).
-  build: (out, s, style) => {
-    const c = packColor(style.stroke ?? 0xffffff, style.strokeAlpha);
-    out.stroke([s.x - s.r, s.y, s.x + s.r, s.y], false, style.strokeWidth, c);
-    out.stroke([s.x, s.y - s.r, s.x, s.y + s.r], false, style.strokeWidth, c);
+  build: (out, shape, style) => {
+    const color = packColor(style.stroke ?? 0xffffff, style.strokeAlpha);
+    out.stroke(
+      [shape.x - shape.radius, shape.y, shape.x + shape.radius, shape.y],
+      false,
+      style.strokeWidth,
+      color,
+    );
+    out.stroke(
+      [shape.x, shape.y - shape.radius, shape.x, shape.y + shape.radius],
+      false,
+      style.strokeWidth,
+      color,
+    );
   },
 });
 ```
@@ -139,7 +170,7 @@ engine.registerShape('cross', {
 
 ## Decorators: attach anything to annotations
 
-Info tags, scores, icons, buttons and edit cards are decorators. **What they look like is entirely up to you** (PixiJS objects or HTML elements); **when and how many exist is up to annotix**.
+Info tags, scores, icons, buttons and edit cards are decorators. **What they look like is entirely up to you** (PixiJS objects or HTML elements); **when and how many exist is up to Annotix**.
 
 ```ts
 // PixiJS objects: light even by the hundreds (BitmapText recommended)
@@ -150,8 +181,8 @@ engine.addDecorator('info', {
   minScreenSize: 56, // not on annotations smaller than 56 screen px
   maxCount: 400, // at most 400 at once (larger annotations first)
   avoidOverlap: true, // hide on overlap: selected > hovered > larger wins ({ priority, padding } to tune)
-  create: (a, state, ctx) => makeTag(a),
-  update: (view, a, state, ctx) => setTagText(view, a), // enables reuse from the pool
+  create: (annotation, state, ctx) => makeTag(annotation),
+  update: (view, annotation, state, ctx) => setTagText(view, annotation), // enables reuse from the pool
 });
 
 // HTML elements: maximum freedom (buttons, inputs, ...). Keep them few
@@ -160,7 +191,7 @@ engine.addDecorator('card', {
   anchor: 'top-right',
   withState: 'selected', // only selected ones (looked up in the state table, cheaper than a filter)
   keepInView: 8, // pushed inwards instead of being cut off at the screen edge
-  create: (a) => renderCard(a),
+  create: (annotation) => renderCard(annotation),
 });
 ```
 
@@ -182,9 +213,9 @@ import { textLabel } from '@annotix/pixi';
 engine.addDecorator(
   'label',
   textLabel({
-    text: (a, state, ctx) => `${a.classId} · ${Math.round(ctx.bounds.width)}px`,
-    background: (a, state) => (state.selected ? 0xffffff : colorOf(a)), // omit for outlined text
-    color: (a, state) => (state.selected ? 0x000000 : 0xffffff),
+    text: (annotation, state, ctx) => `${annotation.classId} · ${Math.round(ctx.bounds.width)}px`,
+    background: (annotation, state) => (state.selected ? 0xffffff : colorOf(annotation)), // omit for outlined text
+    color: (annotation, state) => (state.selected ? 0x000000 : 0xffffff),
     anchor: 'top-left', // 'outside' (default): above the shape; align: 'inside' to put it within
     minScreenSize: 40,
   }),
@@ -200,10 +231,10 @@ const editor = createEditor(engine, {
   onChange: ({ phase, before, after }) => phase === 'end' && history.push({ before, after }),
   snap: ([x, y]) => [Math.round(x), Math.round(y)], // optional: snap to the pixel grid
   constrain: keepInside({ x: 0, y: 0, ...engine.viewport.imageSize }), // optional: stay inside the image
-  editable: (a, state) => !state.locked, // optional: no handles, drags or nudges on locked annotations
+  editable: (annotation, state) => !state.locked, // optional: no handles, drags or nudges on locked annotations
 });
 editor.attach(selectedId); // your tool decides the selection, the editor does the editing
-editor.startMove(e); // select and drag in one click
+editor.startMove(event); // select and drag in one click
 editor.nudge(dx, dy); // move with the keyboard
 ```
 
@@ -212,13 +243,13 @@ editor.nudge(dx, dy); // move with the keyboard
 - Keypoints: move points, resize the whole set
 - Drag the body to move (Shift locks the axis), Esc cancels a drag (`editor.cancel()`)
 - `keepInside(rect)`: moves slide along the border and handles stop at it. Shapes already outside can only move inwards
-- Handle look via `look`/`drawHandle`, constraints via `constrain(next, prev, { action, handle })`, snapping via `snap`, per-shape rules via `rules` (custom shapes register an `EditRule`)
+- Handle look via `look`/`drawHandle`, constraints via `constrain(next, previous, { action, handle })`, snapping via `snap`, per-shape rules via `rules` (custom shapes register an `EditRule`)
 - Runs on engine event priorities: grabbing a handle is handled before your tool and stops propagation
 
 ## Events
 
-- Pointer: `pointerdown/move/up/cancel`, `dblclick`, `wheel`. `e.image` (image coordinates), `e.preventNavigation()`, `e.stopPropagation()`
-  - Pen and touch: `e.pointerType` (`'mouse' | 'pen' | 'touch'`), `e.pressure` (0–1, pen pressure), `e.samples()` (every position since the last `pointermove`, in image coordinates; for smooth strokes with pens and high-rate mice)
+- Pointer: `pointerdown/move/up/cancel`, `dblclick`, `wheel`. `event.image` (image coordinates), `event.preventNavigation()`, `event.stopPropagation()`
+  - Pen and touch: `event.pointerType` (`'mouse' | 'pen' | 'touch'`), `event.pressure` (0–1, pen pressure), `event.samples()` (every position since the last `pointermove`, in image coordinates; for smooth strokes with pens and high-rate mice)
   - Two fingers always zoom and pan. If a tool had the first finger it gets a `pointercancel`, and the engine drives the viewport until all fingers are up. Works when the viewport implements `zoomBy` and `panBy` (both built-in viewports do)
 - `engine.on(type, fn, { priority })`: higher-priority listeners go first
 - `change`: annotations added, updated, removed or replaced (once per call). For syncing lists, panels and stores
@@ -249,26 +280,36 @@ Within one zIndex, smaller shapes are hit first. Bringing a mask object to the f
 `<AnnotixMinimap>` (`@annotix/react`) works with any viewport (OpenSeadragon, ordinary images, your own). It only uses the engine's image size, `screenToImage` and `panTo`. It draws a thumbnail, one dot per annotation (masks in their painted shape, from `tileThumb`) and the visible area; click or drag to move there. Annotations are written straight to pixels without paths and redrawn only after edits settle; moving the view redraws just the view rectangle.
 
 ```tsx
+import { AnnotixMinimap } from '@annotix/react';
+
 <AnnotixMinimap
   engine={engine}
   thumbnail="/slide_files/9/0_0.jpeg" // a URL, <img> or <canvas>; optional
-  labelColor={useCallback((a) => (hidden.has(a.classId) ? undefined : colorOf(a)), [hidden])}
+  labelColor={useCallback(
+    (annotation) => (hidden.has(annotation.classId) ? undefined : colorOf(annotation)),
+    [hidden],
+  )}
   size={220}
-/>
+/>;
 ```
 
 To keep OSD's own navigator, draw on it instead (`@annotix/osd`):
 
 ```ts
+import { imageToScreen } from '@annotix/core';
 import { addNavigatorLayer } from '@annotix/osd';
 
 // A 2D canvas over the OSD navigator (under its view rectangle). What to draw is yours: dots, bounds, heatmaps...
 const nav = addNavigatorLayer(viewer, {
-  draw(ctx, t) {
+  draw(ctx, transform) {
     // forEach: annotations with their bounds, no copies (a few ms even for 300k)
-    engine.forEach((a, b) => {
-      const [x, y] = imageToScreen(t, b.x + b.width / 2, b.y + b.height / 2);
-      ctx.fillStyle = colorOf(a);
+    engine.forEach((annotation, bounds) => {
+      const [x, y] = imageToScreen(
+        transform,
+        bounds.x + bounds.width / 2,
+        bounds.y + bounds.height / 2,
+      );
+      ctx.fillStyle = cssColorOf(annotation);
       ctx.fillRect(x - 0.5, y - 0.5, 1, 1);
     });
   },
@@ -285,7 +326,7 @@ engine.on(
 // The current view as a canvas: image (with adjustments) + annotations, masks, PixiJS decorators, guides
 engine
   .snapshot()
-  .toBlob((b) => navigator.clipboard.write([new ClipboardItem({ 'image/png': b! })]));
+  .toBlob((blob) => navigator.clipboard.write([new ClipboardItem({ 'image/png': blob! })]));
 engine.snapshot({ image: false }); // annotations only (transparent background)
 ```
 
@@ -295,36 +336,45 @@ HTML decorators are DOM and are not part of snapshots. Custom viewports include 
 
 ```ts
 import {
-  polygonDifference,
-  polygonUnion,
+  bitmapToPolygons,
+  clipShapeToRect,
+  convexHull,
   isBuiltinShape,
   isShapeType,
+  maskOutlinePoints,
+  maskToPolygons,
+  minAreaRect,
+  polygonDifference,
+  polygonUnion,
   shapeArea,
+  shapeBounds,
+  shapeInsideRect,
   shapeLength,
   shapeToRings,
+  translateShape,
 } from '@annotix/core';
 
-shapeArea(a.shape); // px²; polygons use the renderer's fill rule (crossings count once, holes subtract)
-shapeLength(a.shape); // perimeter / polyline length
-const merged = polygonUnion(...selected.map((a) => shapeToRings(a.shape)!)); // merge boxes, ellipses, polygons
+shapeArea(annotation.shape); // px²; polygons use the renderer's fill rule (crossings count once, holes subtract)
+shapeLength(annotation.shape); // perimeter / polyline length
+const merged = polygonUnion(...selected.map((annotation) => shapeToRings(annotation.shape)!)); // merge boxes, ellipses, polygons
 const cut = polygonDifference(shapeToRings(base.shape)!, shapeToRings(knife.shape)!);
 // results are lists of simple polygons → store as { type: 'polygon', rings }
 
 // Minimum-area rotated rectangle (same result as OpenCV minAreaRect) → rotated BBoxShape
-minAreaRect(shapeToRings(a.shape)![0]);
+minAreaRect(shapeToRings(annotation.shape)![0]!);
 minAreaRect(maskOutlinePoints(mask)); // masks: only the end pixels of each row, fast
 convexHull(points);
 
 // Image borders
 const img = { x: 0, y: 0, ...imageSize };
-shapeInsideRect(a.shape, img); // did it leave the image?
-clipShapeToRect(a.shape, img); // clipped pieces: boxes stay boxes, ellipses and rotated boxes become polygons, polylines split, keypoints get visibility 0
-shapeBounds(a.shape);
-translateShape(a.shape, dx, dy);
+shapeInsideRect(annotation.shape, img); // did it leave the image?
+clipShapeToRect(annotation.shape, img); // clipped pieces: boxes stay boxes, ellipses and rotated boxes become polygons, polylines split, keypoints get visibility 0
+shapeBounds(annotation.shape);
+translateShape(annotation.shape, dx, dy);
 
 // Shape types (a custom shape's `type` can be any string, so `switch` alone doesn't narrow)
-if (isShapeType(a.shape, 'mask')) a.shape.maskId;
-if (isBuiltinShape(a.shape)) a.shape.type; // 'bbox' | 'ellipse' | 'polygon' | 'polyline' | 'keypoints' | 'mask'
+if (isShapeType(annotation.shape, 'mask')) annotation.shape.maskId;
+if (isBuiltinShape(annotation.shape)) annotation.shape.type; // 'bbox' | 'ellipse' | 'polygon' | 'polyline' | 'keypoints' | 'mask'
 
 // Mask → polygons (contour tracing, holes kept, diagonal pixels connected; same as OpenCV findContours)
 const polys = maskToPolygons(mask, { simplify: 1, minArea: 4 }); // [outer, ...holes][]
@@ -350,8 +400,8 @@ const selectedIds = useAnnotixSelection(engine); // ids with the flag; re-render
 
 - Draw drafts, handles and cursors in `engine.layers.overlay` (image coordinates) and `engine.layers.screen` (screen coordinates)
 - Implement `ViewportAdapter` to support other viewers (add `zoomBy` and `panBy` for two-finger zoom)
-- `engine.forEach((a, bounds) => ...)`: iterate everything (no copies, bounds included). `getAll()` only when you need a copy
-- `engine.forEachIn(rect, (a, bounds) => ...)`: the same within an area. `query(rect)` only when you need an array
+- `engine.forEach((annotation, bounds) => ...)`: iterate everything (no copies, bounds included). `getAll()` only when you need a copy
+- `engine.forEachIn(rect, (annotation, bounds) => ...)`: the same within an area. `query(rect)` only when you need an array
 - `engine.isVisible(id)`: whether it is actually drawn given style and state (hidden classes are left out of hitTest too)
 
 ## Errors

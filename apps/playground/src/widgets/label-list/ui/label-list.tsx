@@ -3,7 +3,7 @@ import type { Annotix } from '@annotix/pixi';
 import { useAnnotixEvent, useAnnotixSelection } from '@annotix/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { css, cx } from '#styled-system/css/index.js';
+import { css } from '#styled-system/css/index.js';
 
 import { classColor, CLASSES, isPrediction, className as nameOf } from '@/entities/annotation';
 import { hex, orderByKeys } from '@/shared/lib';
@@ -65,8 +65,8 @@ interface Row {
   id: string;
   classId?: string;
   type: string;
-  w: number;
-  h: number;
+  width: number;
+  height: number;
 }
 
 const SCOPES = [
@@ -87,7 +87,7 @@ const SORTS = [
 export function LabelList({ engine }: { engine: Annotix }) {
   const [scope, setScope] = useState<'view' | 'all'>('view');
   const [sort, setSort] = useState<Sort>('position');
-  const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');
   const [top, setTop] = useState(0);
   const [tick, setTick] = useState(0);
   const selected = useAnnotixSelection(engine);
@@ -107,7 +107,7 @@ export function LabelList({ engine }: { engine: Annotix }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const later = (ms: number) => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setTick((t) => t + 1), ms);
+    timer.current = setTimeout(() => setTick((tick) => tick + 1), ms);
   };
   useAnnotixEvent(engine, 'change', () => later(250));
   useAnnotixEvent(engine, 'viewchange', () => {
@@ -122,7 +122,7 @@ export function LabelList({ engine }: { engine: Annotix }) {
 
   // Derived from the engine, recomputed when `tick` moves.
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = search.trim().toLowerCase();
     const out: Row[] = [];
     const keyA: number[] = [];
     const keyB: number[] = [];
@@ -139,8 +139,8 @@ export function LabelList({ engine }: { engine: Annotix }) {
         id: annotation.id,
         classId: annotation.classId,
         type: annotation.shape.type,
-        w: bounds.width,
-        h: bounds.height,
+        width: bounds.width,
+        height: bounds.height,
       });
       if (sort === 'position') {
         keyA.push(bounds.y);
@@ -149,7 +149,7 @@ export function LabelList({ engine }: { engine: Annotix }) {
         keyA.push(-bounds.width * bounds.height);
         keyB.push(0);
       } else {
-        keyA.push(CLASSES.findIndex((c) => c.id === annotation.classId));
+        keyA.push(CLASSES.findIndex((labelClass) => labelClass.id === annotation.classId));
         keyB.push(-bounds.width * bounds.height);
       }
     };
@@ -162,14 +162,14 @@ export function LabelList({ engine }: { engine: Annotix }) {
     const index = orderByKeys(keyA, keyB);
     return Array.from(index).flatMap((i) => out[i] ?? []);
     // oxlint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies -- tick says when the engine changed
-  }, [engine, scope, sort, q, tick]);
+  }, [engine, scope, sort, search, tick]);
 
   // Keep the selected row in sight when the selection changes elsewhere (Tab, clicks).
   useEffect(() => {
     const element = scroller.current;
     const id = selected[0];
     if (!element || !id || selected.length !== 1) return;
-    const i = rows.findIndex((r) => r.id === id);
+    const i = rows.findIndex((row) => row.id === id);
     if (i < 0) return;
     if (i * ROW < element.scrollTop || (i + 1) * ROW > element.scrollTop + element.clientHeight)
       element.scrollTop = i * ROW - element.clientHeight / 2;
@@ -189,15 +189,15 @@ export function LabelList({ engine }: { engine: Annotix }) {
   const last = Math.min(rows.length, Math.ceil((top + height) / ROW) + 4);
   return (
     <Section
-      className={cx('label-list', s.root)}
+      className={s.root}
       title="Labels"
-      action={<Badge className="count">{rows.length.toLocaleString()}</Badge>}
+      action={<Badge>{rows.length.toLocaleString()}</Badge>}
     >
       <TextInput
         type="search"
         placeholder="Search class, ID or shape"
-        value={q}
-        onChange={(event) => setQ(event.target.value)}
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
         aria-label="Search labels"
       />
       <ButtonGrid>
@@ -206,39 +206,41 @@ export function LabelList({ engine }: { engine: Annotix }) {
       </ButtonGrid>
       <div
         ref={scroller}
-        className={cx('rows', s.rows)}
+        className={s.rows}
         onScroll={(event) => setTop(event.currentTarget.scrollTop)}
         onPointerLeave={() => setHover(undefined)}
       >
         <div style={{ height: rows.length * ROW, position: 'relative' }}>
-          {rows.slice(first, last).map((r, k) => (
+          {rows.slice(first, last).map((row, k) => (
             <button
-              key={r.id}
+              key={row.id}
               type="button"
-              aria-pressed={selectedSet.has(r.id)}
+              aria-pressed={selectedSet.has(row.id)}
               className={s.row}
               style={{ top: (first + k) * ROW, height: ROW }}
-              onPointerEnter={() => setHover(r.id)}
+              onPointerEnter={() => setHover(row.id)}
               onClick={(event) => {
                 const ids =
-                  event.shiftKey || event.ctrlKey || event.metaKey ? [...selected, r.id] : [r.id];
+                  event.shiftKey || event.ctrlKey || event.metaKey
+                    ? [...selected, row.id]
+                    : [row.id];
                 engine.setExclusiveState('selected', ids);
                 // Listing what's on screen: don't zoom away from it, just make sure it's visible.
-                if (scope === 'view') engine.reveal(r.id);
-                else engine.focus(r.id);
+                if (scope === 'view') engine.reveal(row.id);
+                else engine.focus(row.id);
               }}
             >
-              <span className={s.swatch} style={{ background: hex(classColor(r.classId)) }} />
-              <span className={s.name}>{nameOf(r.classId)}</span>
-              <span className={s.meta}>{r.type}</span>
+              <span className={s.swatch} style={{ background: hex(classColor(row.classId)) }} />
+              <span className={s.name}>{nameOf(row.classId)}</span>
+              <span className={s.meta}>{row.type}</span>
               <span className={s.meta}>
-                {Math.round(r.w)}×{Math.round(r.h)}
+                {Math.round(row.width)}×{Math.round(row.height)}
               </span>
             </button>
           ))}
         </div>
       </div>
-      {!rows.length && <Hint>{q ? 'No matches' : 'No labels'}</Hint>}
+      {!rows.length && <Hint>{search ? 'No matches' : 'No labels'}</Hint>}
     </Section>
   );
 }

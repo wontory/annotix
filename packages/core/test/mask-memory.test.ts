@@ -94,19 +94,19 @@ describe('MaskData memory', () => {
 });
 
 describe('flipped transforms', () => {
-  const t = { x: 300, y: 200, scale: 0.5, rotation: 0.3, flipped: true };
+  const flippedView = { x: 300, y: 200, scale: 0.5, rotation: 0.3, flipped: true };
   it('round-trips', () => {
-    const [sx, sy] = imageToScreen(t, 123, 456);
-    const [ix, iy] = screenToImage(t, sx, sy);
+    const [sx, sy] = imageToScreen(flippedView, 123, 456);
+    const [ix, iy] = screenToImage(flippedView, sx, sy);
     expect(ix).toBeCloseTo(123, 8);
     expect(iy).toBeCloseTo(456, 8);
   });
   it('is recovered from three samples', () => {
     const ref = 1000;
     const transform = transformFromSamples(
-      imageToScreen(t, 0, 0),
-      imageToScreen(t, ref, 0),
-      imageToScreen(t, 0, ref),
+      imageToScreen(flippedView, 0, 0),
+      imageToScreen(flippedView, ref, 0),
+      imageToScreen(flippedView, 0, ref),
       ref,
     );
     expect(transform.flipped).toBe(true);

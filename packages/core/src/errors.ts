@@ -5,6 +5,7 @@ export type AnnotixErrorCode =
   | 'NOT_FOUND'
   | 'UNSUPPORTED';
 
+/** Every error Annotix throws. `code` tells the cases apart. */
 export class AnnotixError extends Error {
   readonly code: AnnotixErrorCode;
 

@@ -7,36 +7,34 @@ export interface PredictionOptions {
   fade: boolean;
 }
 
-/** Model output over the labels: `compareStyle` from @annotix/pixi does the drawing. */
-export function PredictionPanel({
-  options: o,
-  count,
-  onOptions,
-}: {
+export interface PredictionPanelProps {
   options: PredictionOptions;
   count: number;
   onOptions: (patch: Partial<PredictionOptions>) => void;
-}) {
+}
+
+/** Model output over the labels: `compareStyle` from @annotix/pixi does the drawing. */
+export function PredictionPanel({ options, count, onOptions }: PredictionPanelProps) {
   return (
     <Section title="Compare predictions">
-      <Switch checked={o.on} onCheckedChange={(on) => onOptions({ on })}>
+      <Switch checked={options.on} onCheckedChange={(on) => onOptions({ on })}>
         Overlay predictions (dashed)
       </Switch>
-      {o.on && (
+      {options.on && (
         <>
           <Slider
             label="Minimum score"
             min={0}
             max={1}
             step={0.01}
-            value={o.minScore}
-            format={(v) => v.toFixed(2)}
+            value={options.minScore}
+            format={(value) => value.toFixed(2)}
             onValueChange={(minScore) => onOptions({ minScore })}
           />
           <ToggleGroup
             label="Show"
             size="sm"
-            value={o.show}
+            value={options.show}
             onValueChange={(show) => onOptions({ show })}
             items={[
               ['both', 'Both'],
@@ -44,7 +42,7 @@ export function PredictionPanel({
               ['predictions', 'Predictions'],
             ]}
           />
-          <Switch checked={o.fade} onCheckedChange={(fade) => onOptions({ fade })}>
+          <Switch checked={options.fade} onCheckedChange={(fade) => onOptions({ fade })}>
             Fade by score
           </Switch>
           <Hint>

@@ -1,3 +1,4 @@
+import { AnnotixError } from '@annotix/core';
 import type { Annotix, AnnotixEvents } from '@annotix/pixi';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -6,7 +7,8 @@ import { EngineContext } from './context';
 /** The engine of the closest `<AnnotixView>`. Only available to its children. */
 export function useAnnotix(): Annotix {
   const engine = useContext(EngineContext);
-  if (!engine) throw new Error('useAnnotix must be used inside <AnnotixView>.');
+  if (!engine)
+    throw new AnnotixError('INVALID_STATE', 'useAnnotix must be used inside <AnnotixView>.');
   return engine;
 }
 
@@ -22,7 +24,7 @@ export function useAnnotixEvent<K extends keyof AnnotixEvents>(
   });
   useEffect(() => {
     if (!engine) return;
-    return engine.on(type, (e) => latest.current(e));
+    return engine.on(type, (event) => latest.current(event));
   }, [engine, type]);
 }
 
@@ -38,17 +40,19 @@ export function useAnnotixSelection(
   useEffect(() => {
     if (!engine) return;
     const sync = () =>
-      setIds((prev) => {
+      setIds((previous) => {
         const next = engine.getIdsWithState(flag);
-        return prev.length === next.length && prev.every((id, i) => id === next[i]) ? prev : next;
+        return previous.length === next.length && previous.every((id, i) => id === next[i])
+          ? previous
+          : next;
       });
     sync();
-    const offState = engine.on('statechange', (c) => {
-      if (c.flags.includes(flag)) sync();
+    const offState = engine.on('statechange', (change) => {
+      if (change.flags.includes(flag)) sync();
     });
     // Removing a selected annotation drops it from the selection too.
-    const offChange = engine.on('change', (c) => {
-      if (c.type === 'remove' || c.type === 'reset') sync();
+    const offChange = engine.on('change', (change) => {
+      if (change.type === 'remove' || change.type === 'reset') sync();
     });
     return () => {
       offState();

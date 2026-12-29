@@ -138,6 +138,6 @@ export interface Annotation<S extends Shape = Shape> {
    * insertion order. Use few distinct values (front/back), each one is a draw layer.
    */
   readonly zIndex?: number;
-  /** Free-form user data. annotix never reads it. */
+  /** Free-form user data. Annotix never reads it. */
   readonly data?: unknown;
 }

@@ -1,8 +1,8 @@
 # @annotix/core
 
-Framework-free core of annotix: types, geometry, spatial index, tiled masks.
+Framework-free core of Annotix: types, geometry, spatial index, tiled masks.
 
-Part of [annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
+Part of [Annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
 
 ```bash
 pnpm add @annotix/core
@@ -15,9 +15,9 @@ shapeArea({ type: 'ellipse', cx: 0, cy: 0, rx: 10, ry: 5 }); // px²
 
 // A sparse mask: only the painted tiles take memory.
 const mask = new MaskData({ width: 200_000, height: 200_000 });
-const rec = mask.record();
+const recorder = mask.record();
 mask.paintStroke(100, 100, 400, 300, 25);
-const patch = rec.end(); // undo with mask.applyPatch(patch, 'undo')
+const patch = recorder.end(); // undo with mask.applyPatch(patch, 'undo')
 
 maskToPolygons(mask); // [outer, ...holes][]
 ```

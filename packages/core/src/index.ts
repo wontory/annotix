@@ -1,9 +1,9 @@
-export { bitmapToPolygons, maskToPolygons } from './contour';
-export type { BitmapToPolygonsOptions, MaskToPolygonsOptions } from './contour';
+export { bitmapToPolygons, maskToPolygons } from './mask/contour';
+export type { BitmapToPolygonsOptions, MaskToPolygonsOptions } from './mask/contour';
 export { AnnotixError, isAnnotixError } from './errors';
 export type { AnnotixErrorCode } from './errors';
-export { Emitter } from './emitter';
-export type { EventMap } from './emitter';
+export { Emitter } from './utils/emitter';
+export type { EventMap } from './utils/emitter';
 export {
   bboxBounds,
   bboxCorners,
@@ -21,13 +21,19 @@ export {
   polygonBounds,
   polylineBounds,
   simplifyFlat,
-} from './geometry';
-export { convexHull, maskOutlinePoints, minAreaRect } from './hull';
-export { imageFilterMatrix, isIdentityFilter } from './image-filter';
-export type { ColorMatrix, ImageFilter } from './image-filter';
-export { downsampleTile, MaskData } from './mask';
-export type { MaskDataOptions, MaskMemoryStats, MaskPatch, MaskRecorder, TileDirty } from './mask';
-export { ellipseRing, shapeArea, shapeLength, shapeToRings } from './measure';
+} from './shape/geometry';
+export { convexHull, maskOutlinePoints, minAreaRect } from './shape/hull';
+export { imageFilterMatrix, isIdentityFilter } from './view/image-filter';
+export type { ColorMatrix, ImageFilter } from './view/image-filter';
+export { downsampleTile, MaskData } from './mask/mask';
+export type {
+  MaskDataOptions,
+  MaskMemoryStats,
+  MaskPatch,
+  MaskRecorder,
+  TileDirty,
+} from './mask/mask';
+export { ellipseRing, shapeArea, shapeLength, shapeToRings } from './shape/measure';
 export {
   pointInPolygon,
   polygonArea,
@@ -39,8 +45,8 @@ export {
   resolvePolygon,
   ringSelfIntersects,
   windingNumber,
-} from './polygon';
-export type { Rings } from './polygon';
+} from './shape/polygon';
+export type { Rings } from './shape/polygon';
 export {
   containsRect,
   emptyRect,
@@ -49,17 +55,17 @@ export {
   rectFromPoints,
   scaleRectAroundCenter,
   unionRect,
-} from './rect';
-export { rleDecode, rleEncode, rleValueAt, runEnd, wordView } from './rle';
-export { clipShapeToRect, shapeBounds, shapeInsideRect, translateShape } from './shape-ops';
-export { SpatialIndex } from './spatial-index';
+} from './utils/rect';
+export { rleDecode, rleEncode, rleValueAt, runEnd, wordView } from './mask/rle';
+export { clipShapeToRect, shapeBounds, shapeInsideRect, translateShape } from './shape/shape-ops';
+export { SpatialIndex } from './index/spatial-index';
 export {
   imageToScreen,
   screenToImage,
   transformFromSamples,
   transformsEqual,
   visibleImageBounds,
-} from './transform';
+} from './view/transform';
 export { isBuiltinShape, isShapeType } from './types';
 export type {
   Annotation,
@@ -77,4 +83,4 @@ export type {
   Size,
   ViewTransform,
 } from './types';
-export type { ViewportAdapter, ViewportAttachContext } from './viewport';
+export type { ViewportAdapter, ViewportAttachContext } from './view/viewport';

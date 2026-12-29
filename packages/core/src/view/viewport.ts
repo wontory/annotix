@@ -1,5 +1,5 @@
+import type { Point, Rect, Size, ViewTransform } from '../types';
 import type { ImageFilter } from './image-filter';
-import type { Point, Rect, Size, ViewTransform } from './types';
 
 export interface ViewportAttachContext {
   /** Renderer-specific container that sits under all annotation layers (a PixiJS `Container` for @annotix/pixi). */
@@ -46,7 +46,7 @@ export interface ViewportAdapter {
   /**
    * The image as currently shown, for `engine.snapshot()`: something `drawImage` accepts,
    * covering `mountElement` (any pixel density), plus a CSS `filter` to apply when copying.
-   * Omit it when the image is drawn by the annotix renderer itself (it is captured anyway).
+   * Omit it when the image is drawn by the Annotix renderer itself (it is captured anyway).
    */
   captureImage?(): { source: CanvasImageSource; filter?: string } | undefined;
   /** For viewports that draw the image with the same renderer. */

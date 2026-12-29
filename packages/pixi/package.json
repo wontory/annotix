@@ -1,7 +1,7 @@
 {
   "name": "@annotix/pixi",
   "version": "0.1.0",
-  "description": "High-performance PixiJS renderer for annotix.",
+  "description": "High-performance PixiJS renderer for Annotix.",
   "keywords": [
     "annotation",
     "annotix",

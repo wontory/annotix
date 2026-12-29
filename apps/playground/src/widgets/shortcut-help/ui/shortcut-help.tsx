@@ -44,7 +44,7 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <Dialog
       open={open}
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(next) => !next && onClose()}
       title="Shortcuts"
       footer={
         <div className={s.footer}>
@@ -55,12 +55,12 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
       }
     >
       <dl className={s.list}>
-        {SHORTCUTS.map(([k, v]) => (
-          <div key={k} style={{ display: 'contents' }}>
+        {SHORTCUTS.map(([keys, description]) => (
+          <div key={keys} style={{ display: 'contents' }}>
             <dt className={s.key}>
-              <Kbd>{k}</Kbd>
+              <Kbd>{keys}</Kbd>
             </dt>
-            <dd className={s.desc}>{v}</dd>
+            <dd className={s.desc}>{description}</dd>
           </div>
         ))}
       </dl>

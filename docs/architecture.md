@@ -18,10 +18,11 @@ Your app (tools, data, undo, UI)
   │    image-viewport    ViewportAdapter for ordinary images
   │
   └─ @annotix/core       no DOM, no renderer
-       types, transform   shapes, image ↔ screen coordinates
-       spatial-index      what is in view, what is under the pointer
-       mask, rle          tiled masks, recording for undo
-       geometry, polygon, contour, hull, shape-ops   shape math
+       shape/       geometry, polygon, hull, measure, shape-ops
+       mask/        MaskData (tiles, undo records), RLE, contour tracing
+       index/       SpatialIndex: what is in view, what is under the pointer
+       view/        image ↔ screen transform, ViewportAdapter, image filter
+       utils/       rectangles, event emitter
 ```
 
 The engine only knows the `ViewportAdapter` interface, so OpenSeadragon and the plain image viewport are interchangeable and `@annotix/pixi` does not depend on OpenSeadragon.
@@ -57,7 +58,7 @@ Annotations are split by size, and each size has its own tree. Bulk-loaded annot
 
 ## Decorators
 
-You decide what a decorator looks like and annotix decides when it exists: only for annotations in view that pass `minScreenSize` and `filter`, and at most `maxCount` at once. Objects are created within a budget per frame and reused through a pool.
+You decide what a decorator looks like and Annotix decides when it exists: only for annotations in view that pass `minScreenSize` and `filter`, and at most `maxCount` at once. Objects are created within a budget per frame and reused through a pool.
 
 ## State ownership
 
@@ -70,7 +71,7 @@ The engine keeps a reference to each annotation you give it and never changes on
 
 ## Design decisions
 
-- **annotix only draws.** Tools, undo and file formats differ between products, so they stay in the app. The engine provides what they all need: events in image px, hit tests, and layers to draw on.
+- **Annotix only draws.** Tools, undo and file formats differ between products, so they stay in the app. The engine provides what they all need: events in image px, hit tests and layers to draw on.
 - **Your data stays yours.** Annotations are plain objects and masks are `MaskData` you create. You tell the engine what changed, and it redraws only that.
 - **Viewers are behind an interface.** `ViewportAdapter` keeps OpenSeadragon out of the renderer, so ordinary images don't need it and other viewers can be added.
 - **Shapes are drawn in chunks, not one object each.** Hundreds of thousands of PixiJS objects are too slow to update and cull. The price is that one edit rebuilds a chunk.

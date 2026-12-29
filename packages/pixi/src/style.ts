@@ -41,10 +41,10 @@ export interface ResolvedStyle {
 
 const PALETTE = [0x4c8dff, 0xff6b6b, 0x33c48d, 0xffb020, 0xb46cff, 0x22c3d6, 0xff7ac6, 0x9bd146];
 
-function hashString(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
+function hashString(text: string): number {
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) | 0;
+  return Math.abs(hash);
 }
 
 export const defaultStyle: StyleFunction = (annotation, state) => {

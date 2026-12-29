@@ -6,9 +6,9 @@ import type { Rect } from '../src';
 describe('SpatialIndex size tiers', () => {
   it('filters by minimum size and keeps everything findable', () => {
     const index = new SpatialIndex();
-    const items = [0.5, 1, 3, 4, 7, 8, 100, 1000].map((s, i) => ({
-      id: `s${s}`,
-      bounds: { x: i * 2000, y: 0, width: s, height: s / 2 },
+    const items = [0.5, 1, 3, 4, 7, 8, 100, 1000].map((size, i) => ({
+      id: `s${size}`,
+      bounds: { x: i * 2000, y: 0, width: size, height: size / 2 },
     }));
     index.load(items);
     const all = { x: -1, y: -1, width: 1e6, height: 1e6 };
@@ -31,8 +31,8 @@ describe('SpatialIndex static + dynamic', () => {
     let seed = 5;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const box = () => {
-      const w = rnd() < 0.1 ? rnd() * 5000 : rnd() * 50;
-      return { x: rnd() * 10000, y: rnd() * 10000, width: w, height: rnd() * w };
+      const width = rnd() < 0.1 ? rnd() * 5000 : rnd() * 50;
+      return { x: rnd() * 10000, y: rnd() * 10000, width: width, height: rnd() * width };
     };
     const truth = new Map<string, Rect>();
     const index = new SpatialIndex();
@@ -40,21 +40,26 @@ describe('SpatialIndex static + dynamic', () => {
     index.load(items);
     for (const item of items) truth.set(item.id, item.bounds);
     const check = () => {
-      for (let q = 0; q < 20; q++) {
-        const r = { x: rnd() * 10000, y: rnd() * 10000, width: rnd() * 3000, height: rnd() * 3000 };
+      for (let round = 0; round < 20; round++) {
+        const area = {
+          x: rnd() * 10000,
+          y: rnd() * 10000,
+          width: rnd() * 3000,
+          height: rnd() * 3000,
+        };
         const min = rnd() < 0.5 ? 0 : rnd() * 200;
         const want = [...truth]
           .filter(
             ([, bounds]) =>
-              bounds.x <= r.x + r.width &&
-              bounds.x + bounds.width >= r.x &&
-              bounds.y <= r.y + r.height &&
-              bounds.y + bounds.height >= r.y &&
+              bounds.x <= area.x + area.width &&
+              bounds.x + bounds.width >= area.x &&
+              bounds.y <= area.y + area.height &&
+              bounds.y + bounds.height >= area.y &&
               Math.max(bounds.width, bounds.height) >= min,
           )
           .map(([id]) => id)
           .sort();
-        expect(index.search(r, min).sort()).toEqual(want);
+        expect(index.search(area, min).sort()).toEqual(want);
       }
       expect(index.size).toBe(truth.size);
     };

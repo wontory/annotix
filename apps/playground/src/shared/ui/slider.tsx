@@ -250,8 +250,8 @@ export function Slider({
     max,
     step,
     thumbAlignment: 'center',
-    getAriaValueText: (d) => format(d.value),
-    onValueChange: (d) => onValueChange(d.value[0] ?? value),
+    getAriaValueText: (details) => format(details.value),
+    onValueChange: (details) => onValueChange(details.value[0] ?? value),
   });
   const api = slider.connect(service, normalizeProps);
   const s = sliderRecipe({ size });

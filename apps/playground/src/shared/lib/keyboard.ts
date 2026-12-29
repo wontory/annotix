@@ -18,9 +18,9 @@ const ARROW_CONTROLS = '[role=slider], [role=radiogroup], input[type=radio], [ro
  * Toggles and switches keep focus after a click, so they deliberately do not block shortcuts.
  */
 export function focusOwnsKey(event: KeyboardEvent): boolean {
-  const t = event.target;
-  if (!(t instanceof Element)) return false;
-  if (t instanceof HTMLInputElement && !NOT_TEXT.has(t.type)) return true;
-  if (t.closest(TEXT_ENTRY) || t.closest('[role=dialog]')) return true;
-  return event.key.startsWith('Arrow') && !!t.closest(ARROW_CONTROLS);
+  const { target } = event;
+  if (!(target instanceof Element)) return false;
+  if (target instanceof HTMLInputElement && !NOT_TEXT.has(target.type)) return true;
+  if (target.closest(TEXT_ENTRY) || target.closest('[role=dialog]')) return true;
+  return event.key.startsWith('Arrow') && target.closest(ARROW_CONTROLS) !== null;
 }

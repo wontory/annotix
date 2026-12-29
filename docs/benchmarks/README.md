@@ -7,7 +7,7 @@ pnpm --filter @annotix/benchmarks bench:quick      # 10K / 100K
 
 Results are written to `benchmarks/results/latest.md` and `latest.json` (not committed). Times are medians of repeated runs on the main thread. Scenarios live in [`benchmarks/src/run.ts`](../../benchmarks/src/run.ts).
 
-They cover the work annotix does on the CPU: the spatial index, mesh building, masks and polygon tools. Drawing itself needs a GPU and a browser, so frame times are not part of this; the load test in the [playground](../../apps/playground/README.md) shows them for your own machine.
+They cover the work Annotix does on the CPU: the spatial index, mesh building, masks and polygon tools. Drawing itself needs a GPU and a browser, so frame times are not part of this; the load test in the [playground](../../apps/playground/README.md) shows them for your own machine.
 
 - Raw results: [2026-12-28 full](2026-12-28-full.md)
 - Environment: Node 26.15.1, Apple M1 Pro (10 threads), 16 GB
@@ -44,5 +44,5 @@ A mix of boxes, ellipses, polygons, polylines and keypoints, spread over a 200,0
 ## Interpretation
 
 - **Looking things up barely depends on the count.** Pointer events and culling stay far below a frame at 300K, where a plain loop would already take 3.8 ms each time.
-- **Full detail for everything is the worst case, not a frame.** annotix builds only the chunks in view, spreads the work over frames (8 ms each by default), and draws shapes under 3 screen px as dots. That is what keeps a zoomed-out view small.
+- **Full detail for everything is the worst case, not a frame.** Annotix builds only the chunks in view, spreads the work over frames (8 ms each by default), and draws shapes under 3 screen px as dots. That is what keeps a zoomed-out view small.
 - **Masks cost what their outline costs.** Tiles filled with one value are stored as that value, so a large area takes little memory and long outlines take more.

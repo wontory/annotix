@@ -51,7 +51,7 @@ export interface ShapeRenderer<S = unknown> {
   bounds(shape: S): Rect;
   /** `tolerance` is in image px. */
   hitTest(shape: S, x: number, y: number, tolerance: number): boolean;
-  /** Draw into `g` in image px. Don't call `g.clear()`: other shapes share it. */
+  /** Draw into `graphics` in image px. Don't call `graphics.clear()`: other shapes share it. */
   draw(graphics: Graphics, shape: S, style: ResolvedStyle, ctx: DrawContext): void;
   /** Rough vertex count, used to budget rebuild work per frame. Default 8. */
   cost?(shape: S): number;
@@ -181,9 +181,9 @@ export function drawPath(
   if (style.stroke === null || style.strokeWidth <= 0 || style.strokeAlpha <= 0) return;
   const dashes = dashLine(points, closed, style.dash[0] * ctx.pixel, style.dash[1] * ctx.pixel);
   if (!dashes.length) return;
-  for (const d of dashes) {
-    graphics.moveTo(d[0] ?? 0, d[1] ?? 0);
-    for (let i = 2; i + 1 < d.length; i += 2) graphics.lineTo(d[i] ?? 0, d[i + 1] ?? 0);
+  for (const dash of dashes) {
+    graphics.moveTo(dash[0] ?? 0, dash[1] ?? 0);
+    for (let i = 2; i + 1 < dash.length; i += 2) graphics.lineTo(dash[i] ?? 0, dash[i + 1] ?? 0);
   }
   graphics.stroke({
     color: style.stroke,
@@ -197,8 +197,13 @@ export function drawPath(
 const TINY = 3;
 
 function drawTiny(graphics: Graphics, bounds: Rect, style: ResolvedStyle, ctx: DrawContext): void {
-  const s = Math.max(bounds.width, bounds.height, ctx.pixel * 1.5);
-  graphics.rect(bounds.x + bounds.width / 2 - s / 2, bounds.y + bounds.height / 2 - s / 2, s, s);
+  const side = Math.max(bounds.width, bounds.height, ctx.pixel * 1.5);
+  graphics.rect(
+    bounds.x + bounds.width / 2 - side / 2,
+    bounds.y + bounds.height / 2 - side / 2,
+    side,
+    side,
+  );
   graphics.fill({
     color: style.stroke ?? style.fill ?? 0xffffff,
     alpha: Math.max(style.strokeAlpha, 0.6),
@@ -210,15 +215,15 @@ const isTiny = (bounds: Rect, ctx: DrawContext) =>
 
 function ellipsePoints(shape: EllipseShape, ctx: DrawContext): number[] {
   const screenR = Math.max(shape.rx, shape.ry) * ctx.scale;
-  const n = Math.max(12, Math.min(128, Math.ceil(screenR / 2)));
+  const count = Math.max(12, Math.min(128, Math.ceil(screenR / 2)));
   const rotation = shape.rotation ?? 0;
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
   const out: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const t = (i / n) * Math.PI * 2;
-    const x = Math.cos(t) * shape.rx;
-    const y = Math.sin(t) * shape.ry;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    const x = Math.cos(angle) * shape.rx;
+    const y = Math.sin(angle) * shape.ry;
     out.push(shape.cx + x * cos - y * sin, shape.cy + x * sin + y * cos);
   }
   return out;
@@ -277,12 +282,12 @@ const ellipse: ShapeRenderer<EllipseShape> = {
 const resolvedCache = new WeakMap<PolygonShape, number[][][] | null>();
 
 function resolved(shape: PolygonShape): number[][][] | null {
-  let res = resolvedCache.get(shape);
-  if (res === undefined) {
-    res = polygonNeedsResolve(shape.rings) ? resolvePolygon(shape.rings) : null;
-    resolvedCache.set(shape, res);
+  let result = resolvedCache.get(shape);
+  if (result === undefined) {
+    result = polygonNeedsResolve(shape.rings) ? resolvePolygon(shape.rings) : null;
+    resolvedCache.set(shape, result);
   }
-  return res;
+  return result;
 }
 
 /** Simple polygons to fill. Plain polygons pass straight through (no clipping cost). */
@@ -291,9 +296,11 @@ function resolvedFill(
   simplifiedOuter: readonly number[],
   tolerance: number,
 ): readonly (readonly (readonly number[])[])[] {
-  const res = resolved(shape);
-  if (!res) return [[simplifiedOuter]];
-  return tolerance > 0 ? res.map((poly) => poly.map((r) => simplifyFlat(r, tolerance, true))) : res;
+  const result = resolved(shape);
+  if (!result) return [[simplifiedOuter]];
+  return tolerance > 0
+    ? result.map((poly) => poly.map((ring) => simplifyFlat(ring, tolerance, true)))
+    : result;
 }
 
 const polygon: ShapeRenderer<PolygonShape> = {
@@ -304,7 +311,7 @@ const polygon: ShapeRenderer<PolygonShape> = {
     if (isTiny(bounds, ctx)) return drawTiny(graphics, bounds, style, ctx);
     const tolerance = ctx.simplified ? ctx.pixel * 0.5 : 0;
     const rings =
-      tolerance > 0 ? shape.rings.map((r) => simplifyFlat(r, tolerance, true)) : shape.rings;
+      tolerance > 0 ? shape.rings.map((ring) => simplifyFlat(ring, tolerance, true)) : shape.rings;
     const outer = rings[0];
     if (!outer || outer.length < 6) return;
     if (style.fill !== null && style.fillAlpha > 0) {
@@ -328,7 +335,7 @@ const polygon: ShapeRenderer<PolygonShape> = {
     if (isTiny(bounds, ctx)) return buildTiny(out, bounds, style, ctx);
     const tolerance = ctx.simplified ? ctx.pixel * 0.5 : 0;
     const rings =
-      tolerance > 0 ? shape.rings.map((r) => simplifyFlat(r, tolerance, true)) : shape.rings;
+      tolerance > 0 ? shape.rings.map((ring) => simplifyFlat(ring, tolerance, true)) : shape.rings;
     const outer = rings[0];
     if (!outer || outer.length < 6) return;
     const fill = fillOf(style);
@@ -337,7 +344,7 @@ const polygon: ShapeRenderer<PolygonShape> = {
     const st = strokeOf(style);
     if (st) for (const ring of rings) buildLine(out, ring, true, st, style, ctx);
   },
-  cost: (shape) => shape.rings.reduce((n, r) => n + r.length / 2, 0),
+  cost: (shape) => shape.rings.reduce((total, ring) => total + ring.length / 2, 0),
 };
 
 const polyline: ShapeRenderer<PolylineShape> = {
@@ -364,7 +371,7 @@ const keypoints: ShapeRenderer<KeypointsShape> = {
   hitTest: hitKeypoints,
   draw(graphics, shape, style, ctx) {
     const bounds = keypointsBounds(shape);
-    const r = style.pointRadius * ctx.pixel;
+    const radius = style.pointRadius * ctx.pixel;
     const color = style.stroke ?? style.fill ?? 0xffffff;
     // Too small to tell points apart: one dot the size of a point, so zooming out
     // merges the skeleton smoothly instead of swapping it for a differently sized square.
@@ -372,55 +379,60 @@ const keypoints: ShapeRenderer<KeypointsShape> = {
       ctx.simplified &&
       Math.max(bounds.width, bounds.height) * ctx.scale < style.pointRadius * 2
     ) {
-      graphics.circle(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, r);
+      graphics.circle(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, radius);
       graphics.fill({ color });
       return;
     }
-    const vis = (i: number) => shape.visibility?.[i] ?? 2;
+    const visibilityAt = (i: number) => shape.visibility?.[i] ?? 2;
     if (shape.edges?.length && style.stroke !== null && style.dash) {
-      for (const [a, c] of shape.edges) {
-        if (vis(a) === 0 || vis(c) === 0) continue;
-        const p = shape.points;
-        const seg = [p[a * 2] ?? 0, p[a * 2 + 1] ?? 0, p[c * 2] ?? 0, p[c * 2 + 1] ?? 0];
+      for (const [from, to] of shape.edges) {
+        if (visibilityAt(from) === 0 || visibilityAt(to) === 0) continue;
+        const points = shape.points;
+        const seg = [
+          points[from * 2] ?? 0,
+          points[from * 2 + 1] ?? 0,
+          points[to * 2] ?? 0,
+          points[to * 2 + 1] ?? 0,
+        ];
         drawPath(graphics, seg, false, style, ctx);
       }
     } else if (shape.edges?.length && style.stroke !== null) {
-      for (const [a, c] of shape.edges) {
-        if (vis(a) === 0 || vis(c) === 0) continue;
-        graphics.moveTo(shape.points[a * 2] ?? 0, shape.points[a * 2 + 1] ?? 0);
-        graphics.lineTo(shape.points[c * 2] ?? 0, shape.points[c * 2 + 1] ?? 0);
+      for (const [from, to] of shape.edges) {
+        if (visibilityAt(from) === 0 || visibilityAt(to) === 0) continue;
+        graphics.moveTo(shape.points[from * 2] ?? 0, shape.points[from * 2 + 1] ?? 0);
+        graphics.lineTo(shape.points[to * 2] ?? 0, shape.points[to * 2 + 1] ?? 0);
       }
       fillAndStroke(graphics, style, ctx, false);
     }
     for (let i = 0; i + 1 < shape.points.length; i += 2) {
-      const v = vis(i / 2);
-      if (v === 0) continue;
-      graphics.circle(shape.points[i] ?? 0, shape.points[i + 1] ?? 0, r);
-      graphics.fill({ color, alpha: v === 1 ? 0.4 : 1 });
+      const visibility = visibilityAt(i / 2);
+      if (visibility === 0) continue;
+      graphics.circle(shape.points[i] ?? 0, shape.points[i + 1] ?? 0, radius);
+      graphics.fill({ color, alpha: visibility === 1 ? 0.4 : 1 });
     }
   },
   build(out, shape, style, ctx) {
     const bounds = keypointsBounds(shape);
-    const r = style.pointRadius;
+    const radius = style.pointRadius;
     const rgb = style.stroke ?? style.fill ?? 0xffffff;
     const solid = packColor(rgb, 1);
     if (
       ctx.simplified &&
       Math.max(bounds.width, bounds.height) * ctx.scale < style.pointRadius * 2
     ) {
-      out.fillCircle(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, r, solid, 8);
+      out.fillCircle(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, radius, solid, 8);
       return;
     }
-    const vis = (i: number) => shape.visibility?.[i] ?? 2;
+    const visibilityAt = (i: number) => shape.visibility?.[i] ?? 2;
     const st = strokeOf(style);
     if (shape.edges?.length && st) {
-      for (const [a, c] of shape.edges) {
-        if (vis(a) === 0 || vis(c) === 0) continue;
+      for (const [from, to] of shape.edges) {
+        if (visibilityAt(from) === 0 || visibilityAt(to) === 0) continue;
         const seg = [
-          shape.points[a * 2] ?? 0,
-          shape.points[a * 2 + 1] ?? 0,
-          shape.points[c * 2] ?? 0,
-          shape.points[c * 2 + 1] ?? 0,
+          shape.points[from * 2] ?? 0,
+          shape.points[from * 2 + 1] ?? 0,
+          shape.points[to * 2] ?? 0,
+          shape.points[to * 2 + 1] ?? 0,
         ];
         buildLine(out, seg, false, st, style, ctx);
       }
@@ -428,13 +440,13 @@ const keypoints: ShapeRenderer<KeypointsShape> = {
     const faint = packColor(rgb, 0.4);
     const segs = Math.max(8, Math.min(24, Math.ceil(style.pointRadius * 2)));
     for (let i = 0; i + 1 < shape.points.length; i += 2) {
-      const v = vis(i / 2);
-      if (v === 0) continue;
+      const visibility = visibilityAt(i / 2);
+      if (visibility === 0) continue;
       out.fillCircle(
         shape.points[i] ?? 0,
         shape.points[i + 1] ?? 0,
-        r,
-        v === 1 ? faint : solid,
+        radius,
+        visibility === 1 ? faint : solid,
         segs,
       );
     }

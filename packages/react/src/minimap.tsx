@@ -49,17 +49,17 @@ export function AnnotixMinimap({
   const view = useRef<HTMLCanvasElement>(null);
   const img = engine?.viewport.imageSize;
   const scale = img ? size / Math.max(img.width, img.height) : 0;
-  const w = img ? Math.max(1, Math.round(img.width * scale)) : size;
-  const h = img ? Math.max(1, Math.round(img.height * scale)) : size;
+  const width = img ? Math.max(1, Math.round(img.width * scale)) : size;
+  const height = img ? Math.max(1, Math.round(img.height * scale)) : size;
 
   // A URL loads once; an element is used as is.
-  const [loaded, setLoaded] = useState<{ url: string; el: HTMLImageElement }>();
+  const [loaded, setLoaded] = useState<{ url: string; element: HTMLImageElement }>();
   useEffect(() => {
     if (typeof thumbnail !== 'string') return;
     let alive = true;
     const element = new Image();
     element.crossOrigin = 'anonymous';
-    element.addEventListener('load', () => alive && setLoaded({ url: thumbnail, el: element }), {
+    element.addEventListener('load', () => alive && setLoaded({ url: thumbnail, element }), {
       once: true,
     });
     element.src = thumbnail;
@@ -68,43 +68,47 @@ export function AnnotixMinimap({
     };
   }, [thumbnail]);
   const source: CanvasImageSource | undefined =
-    typeof thumbnail === 'string' ? (loaded?.url === thumbnail ? loaded.el : undefined) : thumbnail;
+    typeof thumbnail === 'string'
+      ? loaded?.url === thumbnail
+        ? loaded.element
+        : undefined
+      : thumbnail;
 
   // Thumbnail + labels.
   useEffect(() => {
     const canvas = base.current;
     if (!engine || !canvas) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const draw = () => {
-      const W = canvas.width;
-      const H = canvas.height;
-      ctx.clearRect(0, 0, W, H);
-      if (source) ctx.drawImage(source, 0, 0, W, H);
+      const canvasWidth = canvas.width;
+      const canvasHeight = canvas.height;
+      ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+      if (source) ctx.drawImage(source, 0, 0, canvasWidth, canvasHeight);
       const pick = labelColor;
       if (!pick) return;
       const k = scale * dpr;
-      const out = ctx.getImageData(0, 0, W, H);
+      const out = ctx.getImageData(0, 0, canvasWidth, canvasHeight);
       const px = new Uint32Array(out.data.buffer);
-      const marked = new Uint32Array(W * H);
+      const marked = new Uint32Array(canvasWidth * canvasHeight);
       let gen = 0;
       engine.forEach((annotation, bounds) => {
         const rgb = pick(annotation);
         if (rgb === undefined) return;
-        const r = (rgb >> 16) & 0xff;
-        const g = (rgb >> 8) & 0xff;
+        const red = (rgb >> 16) & 0xff;
+        const green = (rgb >> 8) & 0xff;
         const bl = rgb & 0xff;
         // ABGR in memory (little endian), blended 2:1 over what is there.
         const blend = (i: number) => {
-          const v = px[i] ?? 0;
+          const under = px[i] ?? 0;
           px[i] =
             ((0xff << 24) |
-              (((((v >> 16) & 0xff) + 2 * bl) / 3) << 16) |
-              (((((v >> 8) & 0xff) + 2 * g) / 3) << 8) |
-              (((v & 0xff) + 2 * r) / 3)) >>>
+              (((((under >> 16) & 0xff) + 2 * bl) / 3) << 16) |
+              (((((under >> 8) & 0xff) + 2 * green) / 3) << 8) |
+              (((under & 0xff) + 2 * red) / 3)) >>>
             0;
         };
         const shape = isShapeType(annotation.shape, 'mask') ? annotation.shape : undefined;
@@ -113,25 +117,28 @@ export function AnnotixMinimap({
           // The painted pixels, from each tile's cached thumbnail (no decoding).
           const [ox, oy] = shape.offset ?? [0, 0];
           const tileSize = mask.tileSize;
-          const n = mask.thumbSize;
+          const thumbSize = mask.thumbSize;
           gen++;
           mask.forEachTileKey((tx, ty) => {
-            const t = mask.tileThumb(tx, ty);
-            if (!t) return;
+            const thumb = mask.tileThumb(tx, ty);
+            if (!thumb) return;
             const px0 = (tx * tileSize + ox) * k;
             const py0 = (ty * tileSize + oy) * k;
-            const step = (tileSize / n) * k;
-            for (let j = 0; j < n; j++) {
+            const step = (tileSize / thumbSize) * k;
+            for (let j = 0; j < thumbSize; j++) {
               const y0 = Math.floor(py0 + j * step);
-              const y1 = Math.min(H, Math.max(y0 + 1, Math.floor(py0 + (j + 1) * step)));
-              for (let i = 0; i < n; i++) {
-                if (!t[j * n + i]) continue;
+              const y1 = Math.min(canvasHeight, Math.max(y0 + 1, Math.floor(py0 + (j + 1) * step)));
+              for (let i = 0; i < thumbSize; i++) {
+                if (!thumb[j * thumbSize + i]) continue;
                 const x0 = Math.floor(px0 + i * step);
-                const x1 = Math.min(W, Math.max(x0 + 1, Math.floor(px0 + (i + 1) * step)));
+                const x1 = Math.min(
+                  canvasWidth,
+                  Math.max(x0 + 1, Math.floor(px0 + (i + 1) * step)),
+                );
                 for (let y = Math.max(0, y0); y < y1; y++)
                   for (let x = Math.max(0, x0); x < x1; x++) {
                     // Several texels can land on one pixel: blend it once.
-                    const at = y * W + x;
+                    const at = y * canvasWidth + x;
                     if (marked[at] !== gen) {
                       marked[at] = gen;
                       blend(at);
@@ -144,9 +151,15 @@ export function AnnotixMinimap({
         }
         const x0 = Math.max(0, Math.floor(bounds.x * k));
         const y0 = Math.max(0, Math.floor(bounds.y * k));
-        const x1 = Math.min(W - 1, Math.max(x0, Math.ceil((bounds.x + bounds.width) * k) - 1));
-        const y1 = Math.min(H - 1, Math.max(y0, Math.ceil((bounds.y + bounds.height) * k) - 1));
-        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) blend(y * W + x);
+        const x1 = Math.min(
+          canvasWidth - 1,
+          Math.max(x0, Math.ceil((bounds.x + bounds.width) * k) - 1),
+        );
+        const y1 = Math.min(
+          canvasHeight - 1,
+          Math.max(y0, Math.ceil((bounds.y + bounds.height) * k) - 1),
+        );
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) blend(y * canvasWidth + x);
       });
       ctx.putImageData(out, 0, 0);
     };
@@ -163,15 +176,15 @@ export function AnnotixMinimap({
       offMask();
       clearTimeout(timer);
     };
-  }, [engine, source, labelColor, w, h, scale, redrawDelay]);
+  }, [engine, source, labelColor, width, height, scale, redrawDelay]);
 
   // The visible area, as a polygon so rotated views are exact.
   useEffect(() => {
     const canvas = view.current;
     if (!engine || !canvas) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     let raf = 0;
@@ -204,7 +217,7 @@ export function AnnotixMinimap({
       off();
       cancelAnimationFrame(raf);
     };
-  }, [engine, w, h, scale, viewColor]);
+  }, [engine, width, height, scale, viewColor]);
 
   const panAt = (event: PointerEvent<HTMLElement>, immediately: boolean) => {
     if (!engine || !scale) return;
@@ -223,8 +236,8 @@ export function AnnotixMinimap({
       style={{
         display: 'grid',
         margin: 0,
-        width: w,
-        height: h,
+        width: width,
+        height: height,
         touchAction: 'none',
         ...style,
       }}

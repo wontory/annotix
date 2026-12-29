@@ -24,32 +24,32 @@ const IDENTITY: ColorMatrix = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0
 /** `a` after `b` (apply b first). */
 function mul(a: ColorMatrix, b: ColorMatrix): ColorMatrix {
   const out = new Array<number>(20).fill(0);
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 5; c++) {
-      let v = c === 4 ? (a[r * 5 + 4] ?? 0) : 0;
-      for (let k = 0; k < 4; k++) v += (a[r * 5 + k] ?? 0) * (b[k * 5 + c] ?? 0);
-      out[r * 5 + c] = v;
+  for (let row = 0; row < 4; row++) {
+    for (let column = 0; column < 5; column++) {
+      let value = column === 4 ? (a[row * 5 + 4] ?? 0) : 0;
+      for (let k = 0; k < 4; k++) value += (a[row * 5 + k] ?? 0) * (b[k * 5 + column] ?? 0);
+      out[row * 5 + column] = value;
     }
   }
   return out;
 }
 
-const scaleOffset = (s: number, o: number): ColorMatrix => [
-  s,
+const scaleOffset = (factor: number, offset: number): ColorMatrix => [
+  factor,
   0,
   0,
   0,
-  o,
+  offset,
   0,
-  s,
-  0,
-  0,
-  o,
+  factor,
   0,
   0,
-  s,
+  offset,
   0,
-  o,
+  0,
+  factor,
+  0,
+  offset,
   0,
   0,
   0,
@@ -59,24 +59,48 @@ const scaleOffset = (s: number, o: number): ColorMatrix => [
 
 /** Everything except gamma (which is not linear) folded into one matrix. */
 export function imageFilterMatrix(filter: ImageFilter): ColorMatrix {
-  let m = IDENTITY;
-  const s = filter.saturation ?? 1;
-  if (s !== 1) {
-    const lr = 0.2126 * (1 - s);
-    const lg = 0.7152 * (1 - s);
-    const lb = 0.0722 * (1 - s);
-    m = mul([lr + s, lg, lb, 0, 0, lr, lg + s, lb, 0, 0, lr, lg, lb + s, 0, 0, 0, 0, 0, 1, 0], m);
+  let matrix = IDENTITY;
+  const saturation = filter.saturation ?? 1;
+  if (saturation !== 1) {
+    const lr = 0.2126 * (1 - saturation);
+    const lg = 0.7152 * (1 - saturation);
+    const lb = 0.0722 * (1 - saturation);
+    matrix = mul(
+      [
+        lr + saturation,
+        lg,
+        lb,
+        0,
+        0,
+        lr,
+        lg + saturation,
+        lb,
+        0,
+        0,
+        lr,
+        lg,
+        lb + saturation,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+      ],
+      matrix,
+    );
   }
-  if ((filter.brightness ?? 1) !== 1) m = mul(scaleOffset(filter.brightness ?? 1, 0), m);
-  const c = filter.contrast ?? 1;
-  if (c !== 1) m = mul(scaleOffset(c, 0.5 * (1 - c)), m);
-  if (filter.invert) m = mul(scaleOffset(-1, 1), m);
+  if ((filter.brightness ?? 1) !== 1) matrix = mul(scaleOffset(filter.brightness ?? 1, 0), matrix);
+  const contrast = filter.contrast ?? 1;
+  if (contrast !== 1) matrix = mul(scaleOffset(contrast, 0.5 * (1 - contrast)), matrix);
+  if (filter.invert) matrix = mul(scaleOffset(-1, 1), matrix);
   const channels = filter.channels;
   if (channels && (channels.r === false || channels.g === false || channels.b === false)) {
     const on = [channels.r !== false, channels.g !== false, channels.b !== false];
-    m = m.map((v, i) => (i < 15 && !on[Math.floor(i / 5)] ? 0 : v));
+    matrix = matrix.map((value, i) => (i < 15 && !on[Math.floor(i / 5)] ? 0 : value));
   }
-  return m;
+  return matrix;
 }
 
 /** True when the filter changes nothing (viewports can skip it entirely). */
@@ -84,6 +108,6 @@ export function isIdentityFilter(filter: ImageFilter | undefined): boolean {
   if (!filter) return true;
   return (
     (filter.gamma ?? 1) === 1 &&
-    imageFilterMatrix(filter).every((v, i) => Math.abs(v - (IDENTITY[i] ?? 0)) < 1e-9)
+    imageFilterMatrix(filter).every((value, i) => Math.abs(value - (IDENTITY[i] ?? 0)) < 1e-9)
   );
 }

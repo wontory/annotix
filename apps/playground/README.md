@@ -1,6 +1,6 @@
-# annotix playground
+# Annotix playground
 
-The example app for [annotix](../../README.md), live at https://annotix-playground.vercel.app. Run it from the repository root with `pnpm dev`.
+The example app for [Annotix](../../README.md), live at https://annotix-playground.vercel.app. Run it from the repository root with `pnpm dev`.
 
 It is a full annotation app for four images, picked in the top bar or in the URL (`?src=gigapixel`):
 
@@ -11,12 +11,12 @@ It is a full annotation app for four images, picked in the top bar or in the URL
 
 What it covers:
 
-- Tools for boxes, ellipses, polygons, brush and eraser, a magic wand, a ruler, and select and edit
-- Union, difference and intersection, conversion to rotated boxes, masks to polygons, and vertex simplification
+- Tools for boxes, ellipses, polygons, brush and eraser, a magic wand, a ruler and select and edit
+- Union, difference and intersection, conversion to rotated boxes, masks to polygons and vertex simplification
 - Warnings, clipping and move limits for annotations outside the image
-- An annotation list with search and sorting, class panel, locking, and undo
-- Comparison with predictions: dashed outlines, a minimum score, and showing only one side
-- Image adjustments, a pixel grid, a minimap, and saving or copying the view
+- An annotation list with search and sorting, class panel, locking and undo
+- Comparison with predictions: dashed outlines, a minimum score and showing only one side
+- Image adjustments, a pixel grid, a minimap and saving or copying the view
 - COCO JSON export and import
 - A load test with up to 300k annotations, and performance stats
 

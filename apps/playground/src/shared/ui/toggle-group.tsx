@@ -176,14 +176,14 @@ export function ToggleGroup<T extends string>({
   const s = toggleGroupRecipe({ size });
   return (
     <fieldset aria-label={label} className={cx(s.root, className)}>
-      {items.map(([v, text]) => (
+      {items.map(([option, text]) => (
         <button
-          key={v}
+          key={option}
           type="button"
-          aria-pressed={value === v}
-          data-state={value === v ? 'on' : 'off'}
+          aria-pressed={value === option}
+          data-state={value === option ? 'on' : 'off'}
           className={s.item}
-          onClick={() => onValueChange(v)}
+          onClick={() => onValueChange(option)}
         >
           {text}
         </button>

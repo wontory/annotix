@@ -32,10 +32,10 @@ export function slideTileSource() {
     getTileHeight: tileSize,
     getTileUrl(level: number, x: number, y: number) {
       if (level === 0) return slideThumbnailUrl();
-      const [d, uid] = dicomLevel(level);
+      const [downsample, uid] = dicomLevel(level);
       // TILED_FULL: frames row by row, 1-based.
-      const cols = Math.ceil(Math.floor(SLIDE.width / d) / SLIDE.frame);
-      return frameUrl(uid, y * cols + x + 1);
+      const columns = Math.ceil(Math.floor(SLIDE.width / downsample) / SLIDE.frame);
+      return frameUrl(uid, y * columns + x + 1);
     },
   };
 }

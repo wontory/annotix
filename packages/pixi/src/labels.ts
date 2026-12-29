@@ -43,7 +43,7 @@ export interface TextLabelOptions extends Omit<
  * ```ts
  * engine.addDecorator('label', textLabel({
  *   text: (a) => a.classId ?? '',
- *   background: (a) => colors[a.classId],
+ *   background: (annotation) => colors[annotation.classId],
  *   minScreenSize: 40,
  * }));
  * ```
@@ -63,7 +63,7 @@ export function textLabel(options: TextLabelOptions): PixiDecoratorSpec<Containe
     align = 'outside',
     ...spec
   } = options;
-  const badge = !!background;
+  const badge = background !== undefined;
   const stroke = outline ?? (badge ? 0 : 4);
   const style = {
     fontFamily,
@@ -91,20 +91,20 @@ export function textLabel(options: TextLabelOptions): PixiDecoratorSpec<Containe
   ) => {
     const [container, label] = view.children;
     if (!(container instanceof Graphics) || !(label instanceof BitmapText)) return;
-    const s = text(annotation, state, ctx);
-    label.text = s;
-    view.visible = s !== '';
-    if (!s) return;
+    const content = text(annotation, state, ctx);
+    label.text = content;
+    view.visible = content !== '';
+    if (!content) return;
     label.tint = color ? color(annotation, state) : 0xffffff;
     const [px, py] = badge ? padding : [0, 0];
-    const w = label.width + px * 2;
-    const h = label.height + py * 2;
+    const width = label.width + px * 2;
+    const height = label.height + py * 2;
     label.position.set(px, py);
     container.clear();
     const fill = background?.(annotation, state);
     if (fill !== undefined)
-      container.roundRect(0, 0, w, h, radius).fill({ color: fill, alpha: 0.92 });
-    view.pivot.set(Math.round(w * pivotX), Math.round(h * pivotY));
+      container.roundRect(0, 0, width, height, radius).fill({ color: fill, alpha: 0.92 });
+    view.pivot.set(Math.round(width * pivotX), Math.round(height * pivotY));
   };
 
   return {

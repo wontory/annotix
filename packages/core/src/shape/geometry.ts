@@ -1,5 +1,3 @@
-import { pointInPolygon } from './polygon';
-import { rectFromPoints } from './rect';
 import type {
   BBoxShape,
   EllipseShape,
@@ -7,24 +5,26 @@ import type {
   PolygonShape,
   PolylineShape,
   Rect,
-} from './types';
+} from '../types';
+import { rectFromPoints } from '../utils/rect';
+import { pointInPolygon } from './polygon';
 
 // ---------- bounds ----------
 
 export function bboxCorners(shape: BBoxShape): number[] {
   const rotation = shape.rotation ?? 0;
-  const { x, y, width: w, height: h } = shape;
-  if (rotation === 0) return [x, y, x + w, y, x + w, y + h, x, y + h];
-  const cx = x + w / 2;
-  const cy = y + h / 2;
+  const { x, y, width, height } = shape;
+  if (rotation === 0) return [x, y, x + width, y, x + width, y + height, x, y + height];
+  const cx = x + width / 2;
+  const cy = y + height / 2;
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
   const out: number[] = [];
   for (const [dx, dy] of [
-    [-w / 2, -h / 2],
-    [w / 2, -h / 2],
-    [w / 2, h / 2],
-    [-w / 2, h / 2],
+    [-width / 2, -height / 2],
+    [width / 2, -height / 2],
+    [width / 2, height / 2],
+    [-width / 2, height / 2],
   ] as const) {
     out.push(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
   }
@@ -45,13 +45,19 @@ export function ellipseBounds(shape: EllipseShape): Rect {
   return { x: shape.cx - hw, y: shape.cy - hh, width: hw * 2, height: hh * 2 };
 }
 
-export const polygonBounds = (shape: PolygonShape): Rect => rectFromPoints(shape.rings[0] ?? []);
-export const polylineBounds = (shape: PolylineShape): Rect => rectFromPoints(shape.points);
-export const keypointsBounds = (shape: KeypointsShape): Rect => rectFromPoints(shape.points);
+export function polygonBounds(shape: PolygonShape): Rect {
+  return rectFromPoints(shape.rings[0] ?? []);
+}
+export function polylineBounds(shape: PolylineShape): Rect {
+  return rectFromPoints(shape.points);
+}
+export function keypointsBounds(shape: KeypointsShape): Rect {
+  return rectFromPoints(shape.points);
+}
 
 // ---------- hit tests ----------
 
-/** Point-in-polygon with the annotix fill rule (nonzero outer ring minus holes). */
+/** Point-in-polygon with the Annotix fill rule (nonzero outer ring minus holes). */
 export const pointInRings = pointInPolygon;
 
 export function distanceToSegmentSq(
@@ -64,11 +70,11 @@ export function distanceToSegmentSq(
 ): number {
   const dx = bx - ax;
   const dy = by - ay;
-  const len = dx * dx + dy * dy;
-  let t = len === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / len;
-  t = Math.max(0, Math.min(1, t));
-  const x = ax + t * dx - px;
-  const y = ay + t * dy - py;
+  const lengthSquared = dx * dx + dy * dy;
+  let position = lengthSquared === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / lengthSquared;
+  position = Math.max(0, Math.min(1, position));
+  const x = ax + position * dx - px;
+  const y = ay + position * dy - py;
   return x * x + y * y;
 }
 
@@ -79,11 +85,11 @@ export function distanceToPolylineSq(
   closed = false,
 ): number {
   let best = Number.POSITIVE_INFINITY;
-  const n = points.length / 2;
-  const last = closed ? n : n - 1;
+  const count = points.length / 2;
+  const last = closed ? count : count - 1;
   for (let i = 0; i < last; i++) {
-    const j = (i + 1) % n;
-    const d = distanceToSegmentSq(
+    const j = (i + 1) % count;
+    const distance = distanceToSegmentSq(
       px,
       py,
       points[i * 2] ?? 0,
@@ -91,9 +97,9 @@ export function distanceToPolylineSq(
       points[j * 2] ?? 0,
       points[j * 2 + 1] ?? 0,
     );
-    if (d < best) best = d;
+    if (distance < best) best = distance;
   }
-  if (n === 1) {
+  if (count === 1) {
     const dx = (points[0] ?? 0) - px;
     const dy = (points[1] ?? 0) - py;
     best = dx * dx + dy * dy;
@@ -176,13 +182,13 @@ export function simplifyFlat<T extends readonly number[]>(
   tolerance: number,
   closed = false,
 ): T | number[] {
-  const n = points.length / 2;
-  if (n <= (closed ? 4 : 2) || tolerance <= 0) return points;
-  const keep = new Uint8Array(n);
+  const pointCount = points.length / 2;
+  if (pointCount <= (closed ? 4 : 2) || tolerance <= 0) return points;
+  const keep = new Uint8Array(pointCount);
   keep[0] = 1;
-  keep[n - 1] = 1;
+  keep[pointCount - 1] = 1;
   const t2 = tolerance * tolerance;
-  const stack: number[] = [0, n - 1];
+  const stack: number[] = [0, pointCount - 1];
   for (;;) {
     const end = stack.pop();
     const start = stack.pop();
@@ -194,9 +200,16 @@ export function simplifyFlat<T extends readonly number[]>(
     const bx = points[end * 2] ?? 0;
     const by = points[end * 2 + 1] ?? 0;
     for (let i = start + 1; i < end; i++) {
-      const d = distanceToSegmentSq(points[i * 2] ?? 0, points[i * 2 + 1] ?? 0, ax, ay, bx, by);
-      if (d > maxD) {
-        maxD = d;
+      const distance = distanceToSegmentSq(
+        points[i * 2] ?? 0,
+        points[i * 2 + 1] ?? 0,
+        ax,
+        ay,
+        bx,
+        by,
+      );
+      if (distance > maxD) {
+        maxD = distance;
         index = i;
       }
     }
@@ -206,12 +219,12 @@ export function simplifyFlat<T extends readonly number[]>(
     }
   }
   let count = 0;
-  for (let i = 0; i < n; i++) count += keep[i] ?? 0;
-  if (count === n) return points;
+  for (let i = 0; i < pointCount; i++) count += keep[i] ?? 0;
+  if (count === pointCount) return points;
   if (closed && count < 3) return points;
   const out = new Array<number>(count * 2);
   let k = 0;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < pointCount; i++) {
     if (keep[i]) {
       out[k++] = points[i * 2] ?? 0;
       out[k++] = points[i * 2 + 1] ?? 0;
@@ -233,18 +246,18 @@ export function dashLine(
   off: number,
   maxDashes = 10_000,
 ): number[][] {
-  const n = points.length >> 1;
-  if (n < 2 || on <= 0) return [];
+  const count = points.length >> 1;
+  if (count < 2 || on <= 0) return [];
   const whole = () => {
-    const p = Array.from(points);
-    if (closed) p.push(p[0] ?? 0, p[1] ?? 0);
-    return [p];
+    const path = Array.from(points);
+    if (closed) path.push(path[0] ?? 0, path[1] ?? 0);
+    return [path];
   };
   if (off <= 0) return whole();
-  const segs = closed ? n : n - 1;
+  const segs = closed ? count : count - 1;
   let total = 0;
   for (let i = 0; i < segs; i++) {
-    const j = (i + 1) % n;
+    const j = (i + 1) % count;
     total += Math.hypot(
       (points[j * 2] ?? 0) - (points[i * 2] ?? 0),
       (points[j * 2 + 1] ?? 0) - (points[i * 2 + 1] ?? 0),
@@ -253,30 +266,30 @@ export function dashLine(
   if (total / (on + off) > maxDashes) return whole();
   const period = on + off;
   const out: number[][] = [];
-  let t = 0; // position within the pattern
+  let position = 0; // position within the pattern
   let current: number[] | null = [points[0] ?? 0, points[1] ?? 0];
   for (let i = 0; i < segs; i++) {
-    const j = (i + 1) % n;
+    const j = (i + 1) % count;
     const ax = points[i * 2] ?? 0;
     const ay = points[i * 2 + 1] ?? 0;
     const dx = (points[j * 2] ?? 0) - ax;
     const dy = (points[j * 2 + 1] ?? 0) - ay;
-    const len = Math.hypot(dx, dy);
-    let pos = 0;
-    while (pos < len) {
-      const drawing = t < on;
-      const step = Math.min((drawing ? on : period) - t, len - pos);
-      pos += step;
-      t += step;
-      const x = ax + (dx * pos) / len;
-      const y = ay + (dy * pos) / len;
+    const length = Math.hypot(dx, dy);
+    let travelled = 0;
+    while (travelled < length) {
+      const drawing = position < on;
+      const step = Math.min((drawing ? on : period) - position, length - travelled);
+      travelled += step;
+      position += step;
+      const x = ax + (dx * travelled) / length;
+      const y = ay + (dy * travelled) / length;
       if (drawing && current) current.push(x, y);
-      if (drawing && t >= on) {
+      if (drawing && position >= on) {
         if (current && current.length >= 4) out.push(current);
         current = null;
       }
-      if (t >= period) {
-        t = 0;
+      if (position >= period) {
+        position = 0;
         current = [x, y];
       }
     }

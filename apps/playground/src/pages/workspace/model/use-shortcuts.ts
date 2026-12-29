@@ -52,16 +52,16 @@ export function useShortcuts(
           .map((id) => engine.get(id))
           .filter(
             (annotation): annotation is Annotation =>
-              !!annotation && annotation.shape.type !== 'mask',
+              annotation !== undefined && annotation.shape.type !== 'mask',
           );
         return;
       }
       if (mod && key === 'v' && engine && clipboard.current.length) {
-        const d = 20 * engine.pixelSize;
+        const distance = 20 * engine.pixelSize;
         const pasted = clipboard.current.map((annotation) => ({
           ...annotation,
           id: `paste-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-          shape: translateShape(annotation.shape, d, d),
+          shape: translateShape(annotation.shape, distance, distance),
         }));
         engine.add(pasted);
         history?.group(() => {
@@ -79,7 +79,7 @@ export function useShortcuts(
         const ids = engine.getIdsWithState('selected');
         const changes = event.key === ']' ? engine.bringToFront(ids) : engine.sendToBack(ids);
         history?.group(() => {
-          for (const c of changes) history.push({ kind: 'change', ...c });
+          for (const change of changes) history.push({ kind: 'change', ...change });
         });
         return;
       }
@@ -101,14 +101,14 @@ export function useShortcuts(
       if (event.key === 'Escape') actions.closeHelp();
       if (event.key === '0' && engine)
         return engine.fitBounds({ x: 0, y: 0, ...engine.viewport.imageSize });
-      const t = TOOLS.find((x) => x.key === key);
-      if (t) actions.setTool(t.id);
+      const match = TOOLS.find((item) => item.key === key);
+      if (match) actions.setTool(match.id);
       if (key === 'l' && engine) toggleLock(engine, engine.getIdsWithState('selected'));
       if (key === 'f' && engine) engine.focus(engine.getIdsWithState('selected'));
       if (event.key === '[') actions.resizeBrush(-4);
       if (event.key === ']') actions.resizeBrush(4);
-      const n = Number(event.key);
-      const cls = n >= 1 && n <= CLASSES.length ? CLASSES[n - 1]?.id : undefined;
+      const digit = Number(event.key);
+      const cls = digit >= 1 && digit <= CLASSES.length ? CLASSES[digit - 1]?.id : undefined;
       if (cls) actions.pickClass(cls);
     };
     window.addEventListener('keydown', onKey);

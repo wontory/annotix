@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { MaskData } from '../src';
 
 const brute = (mask: MaskData) => {
-  let n = 0;
-  mask.forEachTile((_x, _y, d) => {
-    for (const v of d) if (v) n++;
+  let count = 0;
+  mask.forEachTile((_x, _y, data) => {
+    for (const value of data) if (value) count++;
   });
-  return n;
+  return count;
 };
 
 describe('MaskData.area', () => {
@@ -68,14 +68,14 @@ describe('bounds after strokes', () => {
     const size = { width: 4000, height: 3000 };
     const mask = new MaskData(size, { tileSize: 128 });
     const scan = () => {
-      const d = mask.readRegion({ x: 0, y: 0, ...size });
+      const data = mask.readRegion({ x: 0, y: 0, ...size });
       let x0 = Infinity;
       let y0 = Infinity;
       let x1 = -1;
       let y1 = -1;
       for (let y = 0; y < size.height; y++)
         for (let x = 0; x < size.width; x++)
-          if (d[y * size.width + x]) {
+          if (data[y * size.width + x]) {
             x0 = Math.min(x0, x);
             y0 = Math.min(y0, y);
             x1 = Math.max(x1, x + 1);
@@ -95,7 +95,7 @@ describe('bounds after strokes', () => {
 
 describe('area while painting', () => {
   it('stays exact when kept up to date stroke by stroke', () => {
-    const mask = new MaskData({ width: 5000, height: 4000 }, { tileSize: 128 });
+    const mask = new MaskData({ width: 2500, height: 2000 }, { tileSize: 64 });
     let seed = 3;
     const rnd = () => {
       seed = (seed * 16807) % 2147483647;
@@ -103,10 +103,10 @@ describe('area while painting', () => {
     };
     for (let i = 0; i < 60; i++) {
       mask.area(); // cached, so the next stroke updates it instead of recounting
-      const r = 20 + rnd() * 700;
-      const v = rnd() < 0.25 ? 0 : rnd() < 0.5 ? 255 : 128;
-      if (rnd() < 0.3) mask.paintCircle(rnd() * 5000, rnd() * 4000, r, v);
-      else mask.paintStroke(rnd() * 5000, rnd() * 4000, rnd() * 5000, rnd() * 4000, r, v);
+      const radius = 10 + rnd() * 350;
+      const value = rnd() < 0.25 ? 0 : rnd() < 0.5 ? 255 : 128;
+      if (rnd() < 0.3) mask.paintCircle(rnd() * 2500, rnd() * 2000, radius, value);
+      else mask.paintStroke(rnd() * 2500, rnd() * 2000, rnd() * 2500, rnd() * 2000, radius, value);
       expect(mask.area()).toBe(brute(mask));
     }
   });

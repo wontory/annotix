@@ -4,10 +4,9 @@ import { compareStyle } from '@annotix/pixi';
 import type { Annotix } from '@annotix/pixi';
 import { AnnotixView, useAnnotixSelection } from '@annotix/react';
 import OpenSeadragon from 'openseadragon';
-import { Fragment, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { css } from '#styled-system/css/index.js';
+import { css, cx } from '#styled-system/css/index.js';
 
 import {
   classColor,
@@ -44,7 +43,7 @@ import {
 } from '@/features/convert-shape';
 import { flashClass } from '@/features/flash-class';
 import { History, useFontsReady } from '@/shared/lib';
-import { Button, Icon, Kbd, Logo, Separator, Tabs, Tooltip } from '@/shared/ui';
+import { Button, Icon, Kbd, Logo, Sections, Separator, Tabs, Tooltip } from '@/shared/ui';
 import type { Theme } from '@/shared/ui';
 import { ClassPanel } from '@/widgets/class-panel';
 import { DataPanel } from '@/widgets/data-panel';
@@ -135,16 +134,6 @@ const s = {
   tabs: css({ flex: '1' }),
 };
 
-/** Sections of one inspector tab, divided by rules. */
-function stack(nodes: ReactNode[]) {
-  return nodes.filter(Boolean).map((node, i) => (
-    <Fragment key={isValidElement(node) ? node.key : i}>
-      {i > 0 && <Separator />}
-      {node}
-    </Fragment>
-  ));
-}
-
 const DEFAULT_DISPLAY: DisplayOptions = {
   fillAlpha: 0.12,
   showMasks: true,
@@ -180,26 +169,26 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
   const [hiddenClasses, setHiddenClasses] = useState<ReadonlySet<string>>(new Set());
   const [help, setHelp] = useState(false);
   const [tab, setTab] = useState('labels');
-  const [pred, setPred] = useState<PredictionOptions>({
+  const [predictions, setPredictions] = useState<PredictionOptions>({
     on: false,
     minScore: 0.5,
     show: 'both',
     fade: false,
   });
-  const [predCount, setPredCount] = useState(0);
+  const [predictionCount, setPredictionCount] = useState(0);
   const style = useMemo(() => {
     const base = makeStyle(hiddenClasses, display.fillAlpha);
-    if (!pred.on) return base;
+    if (!predictions.on) return base;
     // Predictions dashed and unfilled, filtered by score: all of it is the style function.
     return compareStyle({
       base,
       isPrediction,
       score: predictionScore,
-      minScore: pred.minScore,
-      show: pred.show,
-      fadeByScore: pred.fade,
+      minScore: predictions.minScore,
+      show: predictions.show,
+      fadeByScore: predictions.fade,
     });
-  }, [hiddenClasses, display.fillAlpha, pred]);
+  }, [hiddenClasses, display.fillAlpha, predictions]);
   const selectedIds = useAnnotixSelection(engine);
   const classCounts = useClassCounts(engine);
   const outside = useOutsideImage(engine);
@@ -252,13 +241,13 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
 
   // Model output for the comparison demo; added again after the labels are reloaded.
   useEffect(() => {
-    if (!engine || !pred.on) return;
+    if (!engine || !predictions.on) return;
     // oxlint-disable-next-line react/set-state-in-effect -- the engine is the outside system
-    setPredCount(addPredictions(engine));
+    setPredictionCount(addPredictions(engine));
     return () => removePredictions(engine);
     // A reload replaces every annotation; loadMs changes right after it.
     // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- re-add after a reload
-  }, [engine, pred.on, loadMs]);
+  }, [engine, predictions.on, loadMs]);
 
   useEffect(() => {
     if (!engine) return;
@@ -281,7 +270,7 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
     for (const id of masks.keys()) engine.setMaskStyle(id, { visible: display.showMasks });
   }, [engine, display.showMasks, masks]);
 
-  // Decorations: what to draw is up to the app; when and how many is up to annotix.
+  // Decorations: what to draw is up to the app; when and how many is up to Annotix.
   const { showTags, tagLook, declutter, showImageLabel, showCard } = display;
   const fontsReady = useFontsReady(LABEL_FONTS, LABEL_TEXT);
   useEffect(() => {
@@ -320,12 +309,14 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
           },
           onFront: (id) => {
             history.group(() => {
-              for (const c of engine.bringToFront([id])) history.push({ kind: 'change', ...c });
+              for (const change of engine.bringToFront([id]))
+                history.push({ kind: 'change', ...change });
             });
           },
           onBack: (id) => {
             history.group(() => {
-              for (const c of engine.sendToBack([id])) history.push({ kind: 'change', ...c });
+              for (const change of engine.sendToBack([id]))
+                history.push({ kind: 'change', ...change });
             });
           },
           onToBox: (id) => fitRotatedBoxes(engine, history, [id], masks),
@@ -355,9 +346,9 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
 
   useShortcuts(engineRef, history, {
     setTool,
-    toggleHelp: () => setHelp((h) => !h),
+    toggleHelp: () => setHelp((open) => !open),
     closeHelp: () => setHelp(false),
-    resizeBrush: (d) => setBrushSize((n) => Math.min(200, Math.max(2, n + d))),
+    resizeBrush: (delta) => setBrushSize((size) => Math.min(200, Math.max(2, size + delta))),
     pickClass: (cls) => {
       const current = engineRef.current;
       setClassId(cls);
@@ -383,72 +374,70 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
     },
   });
 
-  const labelsTab = stack([
-    engine && outside.length > 0 && (
-      <OutsideImageNotice key="outside" engine={engine} history={history} ids={outside} />
-    ),
-    <ClassPanel
-      key="classes"
-      classId={classId}
-      onClassId={setClassId}
-      counts={classCounts}
-      hidden={hiddenClasses}
-      onToggleHidden={(id) => {
-        const next = new Set(hiddenClasses);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        setHiddenClasses(next);
-      }}
-      flashed={flashed}
-    />,
-    engine && multi && (
-      <SelectionSummary key="selection" engine={engine} history={history} masks={masks} />
-    ),
-    engine && <LabelList key="labels" engine={engine} />,
-  ]);
-  const displayTab = stack([
-    <DisplayPanel
-      key="display"
-      display={display}
-      onDisplay={(patch) => setDisplay((d) => ({ ...d, ...patch }))}
-    />,
-    <PredictionPanel
-      key="predictions"
-      options={pred}
-      count={predCount}
-      onOptions={(patch) => setPred((p) => ({ ...p, ...patch }))}
-    />,
-    <ViewPanel
-      key="view"
-      engine={engine}
-      viewer={getViewer}
-      minimap={minimap}
-      onMinimap={setMinimap}
-      navLabels={navLabels}
-      onNavLabels={setNavLabels}
-    />,
-  ]);
-  const imageTab = stack([<ImageAdjust key="image" engine={engine} gamma={source !== 'photo'} />]);
-  const dataTab = stack([
-    engine && (
-      <DataPanel
-        key="data"
-        engine={engine}
-        history={history}
-        masks={masks}
-        fileName={`${source}.jpg`}
+  const labelsTab = (
+    <Sections>
+      {engine && outside.length > 0 && (
+        <OutsideImageNotice engine={engine} history={history} ids={outside} />
+      )}
+      <ClassPanel
+        classId={classId}
+        onClassId={setClassId}
+        counts={classCounts}
+        hidden={hiddenClasses}
+        onToggleHidden={(id) => {
+          const next = new Set(hiddenClasses);
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
+          setHiddenClasses(next);
+        }}
+        flashed={flashed}
       />
-    ),
-    <PerfPanel
-      key="perf"
-      engine={engine}
-      counts={config.counts}
-      count={count}
-      onCount={setCount}
-      loadMs={loadMs}
-    />,
-  ]);
-  const nextTheme = theme === 'dark' ? 'light' : 'dark';
+      {engine && multi && <SelectionSummary engine={engine} history={history} masks={masks} />}
+      {engine && <LabelList engine={engine} />}
+    </Sections>
+  );
+  const displayTab = (
+    <Sections>
+      <DisplayPanel
+        display={display}
+        onDisplay={(patch) => setDisplay((previous) => ({ ...previous, ...patch }))}
+      />
+      <PredictionPanel
+        options={predictions}
+        count={predictionCount}
+        onOptions={(patch) => setPredictions((previous) => ({ ...previous, ...patch }))}
+      />
+      <ViewPanel
+        engine={engine}
+        viewer={getViewer}
+        minimap={minimap}
+        onMinimap={setMinimap}
+        navLabels={navLabels}
+        onNavLabels={setNavLabels}
+      />
+    </Sections>
+  );
+  const imageTab = (
+    <Sections>
+      <ImageAdjust engine={engine} gamma={source !== 'photo'} />
+    </Sections>
+  );
+  const dataTab = (
+    <Sections>
+      {engine && (
+        <DataPanel engine={engine} history={history} masks={masks} fileName={`${source}.jpg`} />
+      )}
+      <PerfPanel
+        engine={engine}
+        counts={config.counts}
+        count={count}
+        onCount={setCount}
+        loadMs={loadMs}
+      />
+    </Sections>
+  );
+  const nextTheme = theme === 'light' ? 'dark' : 'light';
+  const themeLabel = nextTheme === 'light' ? 'Light theme' : 'Dark theme';
 
   return (
     <div className={s.app}>
@@ -471,18 +460,15 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
             <Icon name="keyboard" />
             Shortcuts <Kbd>?</Kbd>
           </Button>
-          <Tooltip
-            placement="bottom"
-            content={nextTheme === 'light' ? 'Light theme' : 'Dark theme'}
-          >
+          <Tooltip placement="bottom" content={themeLabel}>
             {(trigger) => (
               <Button
                 {...trigger}
                 variant="ghost"
-                aria-label={nextTheme === 'light' ? 'Light theme' : 'Dark theme'}
+                aria-label={themeLabel}
                 onClick={() => onTheme(nextTheme)}
               >
-                <Icon name={theme === 'dark' ? 'moon' : 'sun'} />
+                <Icon name={theme === 'dark' ? 'dark' : 'light'} />
               </Button>
             )}
           </Tooltip>
@@ -504,11 +490,11 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
           onKeepInImage={setKeepInImage}
         />
         <AnnotixView
-          className={`stage ${s.stage}`}
+          className={cx('stage', s.stage)}
           createViewport={createViewport}
           annotationStyle={style}
           onReady={setEngine}
-          onError={(e) => console.error(e)}
+          onError={(error) => console.error(error)}
         >
           {history && (
             <Tools

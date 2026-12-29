@@ -37,16 +37,18 @@ async function decode(
   source: ImageViewportOptions['source'],
 ): Promise<ImageBitmap | HTMLImageElement | HTMLCanvasElement> {
   if (typeof source === 'string') {
-    const res = await fetch(source);
-    if (!res.ok) throw new AnnotixError('LOAD', `Failed to load ${source} (${res.status}).`);
-    return createImageBitmap(await res.blob());
+    const response = await fetch(source);
+    if (!response.ok)
+      throw new AnnotixError('LOAD', `Failed to load ${source} (${response.status}).`);
+    return createImageBitmap(await response.blob());
   }
   if (source instanceof Blob) return createImageBitmap(source);
   if (source instanceof HTMLImageElement && !source.complete) await source.decode();
   return source;
 }
 
-const isColorMatrix = (m: number[]): m is ColorMatrixFilter['matrix'] => m.length === 20;
+const isColorMatrix = (matrix: number[]): matrix is ColorMatrixFilter['matrix'] =>
+  matrix.length === 20;
 
 /**
  * Viewport for ordinary images, drawn by PixiJS itself. Drag to pan, wheel to zoom.
@@ -70,23 +72,23 @@ export async function createImageViewport(options: ImageViewportOptions): Promis
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
-      for (const l of listeners) l();
+      for (const listener of listeners) listener();
     });
   };
   const size = (): Size => ({ width: element.clientWidth, height: element.clientHeight });
   const fitScale = () => {
-    const s = size();
-    return Math.min(s.width / imageSize.width, s.height / imageSize.height) || 1;
+    const screen = size();
+    return Math.min(screen.width / imageSize.width, screen.height / imageSize.height) || 1;
   };
-  const clampScale = (s: number) =>
-    Math.min(options.maxScale ?? 32, Math.max(fitScale() * (options.minZoom ?? 0.5), s));
+  const clampScale = (scale: number) =>
+    Math.min(options.maxScale ?? 32, Math.max(fitScale() * (options.minZoom ?? 0.5), scale));
 
   const fitBounds = (rect: Rect) => {
-    const s = size();
-    const scale = clampScale(Math.min(s.width / rect.width, s.height / rect.height));
+    const screen = size();
+    const scale = clampScale(Math.min(screen.width / rect.width, screen.height / rect.height));
     transform = {
-      x: s.width / 2 - (rect.x + rect.width / 2) * scale,
-      y: s.height / 2 - (rect.y + rect.height / 2) * scale,
+      x: screen.width / 2 - (rect.x + rect.width / 2) * scale,
+      y: screen.height / 2 - (rect.y + rect.height / 2) * scale,
       scale,
       rotation: 0,
     };
@@ -95,8 +97,8 @@ export async function createImageViewport(options: ImageViewportOptions): Promis
   const fit = () => fitBounds({ x: 0, y: 0, ...imageSize });
 
   const zoomTo = (scale: number, anchor?: Point) => {
-    const s = size();
-    const [ax, ay] = anchor ?? [s.width / 2, s.height / 2];
+    const screen = size();
+    const [ax, ay] = anchor ?? [screen.width / 2, screen.height / 2];
     const next = clampScale(scale);
     const k = next / transform.scale;
     transform = {
@@ -108,7 +110,7 @@ export async function createImageViewport(options: ImageViewportOptions): Promis
     notify();
   };
 
-  // ---- navigation ----
+  // ---------- navigation ----------
   let drag: { id: number; x: number; y: number } | null = null;
   const onDown = (event: PointerEvent) => {
     if (!navEnabled || event.button !== 0 || drag) return;
@@ -160,9 +162,9 @@ export async function createImageViewport(options: ImageViewportOptions): Promis
     if (!matrix) imageContainer.filters = [];
     else {
       // Gamma isn't a linear op; the color matrix covers the rest (GPU, no pixel copies).
-      const f = new ColorMatrixFilter();
-      if (isColorMatrix(matrix)) f.matrix = matrix;
-      imageContainer.filters = [f];
+      const pixiFilter = new ColorMatrixFilter();
+      if (isColorMatrix(matrix)) pixiFilter.matrix = matrix;
+      imageContainer.filters = [pixiFilter];
     }
     requestRender();
   };
@@ -178,17 +180,17 @@ export async function createImageViewport(options: ImageViewportOptions): Promis
       navEnabled = on;
       if (!on) drag = null;
     },
-    onChange(l) {
-      listeners.add(l);
-      return () => listeners.delete(l);
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
     fitBounds,
     panTo([x, y]) {
-      const s = size();
+      const screen = size();
       transform = {
         ...transform,
-        x: s.width / 2 - x * transform.scale,
-        y: s.height / 2 - y * transform.scale,
+        x: screen.width / 2 - x * transform.scale,
+        y: screen.height / 2 - y * transform.scale,
       };
       notify();
     },
@@ -214,9 +216,9 @@ export async function createImageViewport(options: ImageViewportOptions): Promis
       const tileSize = options.tileSize ?? 4096;
       for (let y = 0; y < imageSize.height; y += tileSize) {
         for (let x = 0; x < imageSize.width; x += tileSize) {
-          const w = Math.min(tileSize, imageSize.width - x);
-          const h = Math.min(tileSize, imageSize.height - y);
-          const piece = await createImageBitmap(img, x, y, w, h);
+          const width = Math.min(tileSize, imageSize.width - x);
+          const height = Math.min(tileSize, imageSize.height - y);
+          const piece = await createImageBitmap(img, x, y, width, height);
           const sprite = new Sprite(Texture.from(piece));
           sprite.position.set(x, y);
           imageContainer.addChild(sprite);

@@ -1,8 +1,8 @@
 # @annotix/pixi
 
-High-performance PixiJS renderer for annotix.
+High-performance PixiJS renderer for Annotix.
 
-Part of [annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
+Part of [Annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
 
 ```bash
 pnpm add @annotix/core @annotix/pixi pixi.js
@@ -17,7 +17,10 @@ const engine = await createAnnotix({ viewport });
 engine.setAnnotations([
   { id: 'a', classId: 'cell', shape: { type: 'bbox', x: 10, y: 10, width: 80, height: 40 } },
 ]);
-engine.setStyle((a, state) => ({ stroke: 0x4c8dff, strokeWidth: state.selected ? 3 : 1.5 }));
+engine.setStyle((annotation, state) => ({
+  stroke: 0x4c8dff,
+  strokeWidth: state.selected ? 3 : 1.5,
+}));
 ```
 
 - `engine.on('pointerdown', ...)` reports pointer events in image px, and `engine.hitTest(point)` finds what is under them.

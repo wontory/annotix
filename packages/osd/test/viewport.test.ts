@@ -19,7 +19,7 @@ function events() {
     raise: (name: string, event: unknown = {}) => {
       for (const handler of handlers.get(name) ?? []) handler(event);
     },
-    count: () => [...handlers.values()].reduce((n, set) => n + set.size, 0),
+    count: () => [...handlers.values()].reduce((total, set) => total + set.size, 0),
   };
 }
 

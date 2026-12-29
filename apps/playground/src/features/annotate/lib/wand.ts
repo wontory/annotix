@@ -49,9 +49,9 @@ export function setupWand(
     const k = canvas.width / engine.viewport.getSize().width;
     gen = client.setSnap({
       data: ctx.getImageData(0, 0, canvas.width, canvas.height).data,
-      w: canvas.width,
-      h: canvas.height,
-      k,
+      width: canvas.width,
+      height: canvas.height,
+      scale: k,
     });
     return gen;
   };
@@ -63,16 +63,16 @@ export function setupWand(
 
   /** Region at a CSS px point as polygons in CSS px, or undefined if the view changed meanwhile. */
   const regionAt = async (sx: number, sy: number): Promise<number[][][] | undefined> => {
-    const g = capture();
-    const polys = await client.region(g, sx, sy, (opt.tolerance() / 100) * 255);
-    return g === gen ? polys : undefined;
+    const captured = capture();
+    const polys = await client.region(captured, sx, sy, (opt.tolerance() / 100) * 255);
+    return captured === gen ? polys : undefined;
   };
 
   const toImage = (rings: number[][]): number[][] =>
-    rings.map((r) => {
-      const out = new Array<number>(r.length);
-      for (let i = 0; i < r.length; i += 2) {
-        const [ix, iy] = engine.screenToImage([r[i] ?? 0, r[i + 1] ?? 0]);
+    rings.map((ring) => {
+      const out = new Array<number>(ring.length);
+      for (let i = 0; i < ring.length; i += 2) {
+        const [ix, iy] = engine.screenToImage([ring[i] ?? 0, ring[i + 1] ?? 0]);
         out[i] = ix;
         out[i + 1] = iy;
       }
@@ -93,7 +93,7 @@ export function setupWand(
     if (!alive) return;
     if (polys) {
       preview.clear();
-      for (const poly of polys) for (const r of poly) preview.poly(r, true);
+      for (const poly of polys) for (const ring of poly) preview.poly(ring, true);
       preview.fill({ color: opt.color, alpha: 0.25 }).stroke({ color: 0xffffff, width: 1.5 });
       engine.requestRender();
     }

@@ -49,23 +49,23 @@ const rgbCache = new Map<unknown, number>();
 /** Any Pixi color (number, CSS string, ...) as 0xRRGGBB; non-numbers are cached. */
 function toRgb(color: ColorSource): number {
   if (typeof color === 'number') return color;
-  let v = rgbCache.get(color);
-  if (v === undefined) {
-    v = new Color(color).toNumber();
+  let rgb = rgbCache.get(color);
+  if (rgb === undefined) {
+    rgb = new Color(color).toNumber();
     if (rgbCache.size > 4096) rgbCache.clear();
-    rgbCache.set(color, v);
+    rgbCache.set(color, rgb);
   }
-  return v;
+  return rgb;
 }
 
 /** A color + alpha → premultiplied RGBA bytes as a little-endian uint32. */
 export function packColor(color: ColorSource, alpha: number): number {
   const rgb = toRgb(color);
   const a = Math.max(0, Math.min(1, alpha));
-  const r = Math.round(((rgb >> 16) & 0xff) * a);
-  const g = Math.round(((rgb >> 8) & 0xff) * a);
+  const red = Math.round(((rgb >> 16) & 0xff) * a);
+  const green = Math.round(((rgb >> 8) & 0xff) * a);
   const b = Math.round((rgb & 0xff) * a);
-  return ((Math.round(a * 255) << 24) | (b << 16) | (g << 8) | r) >>> 0;
+  return ((Math.round(a * 255) << 24) | (b << 16) | (green << 8) | red) >>> 0;
 }
 
 /**
@@ -77,9 +77,9 @@ export function packColor(color: ColorSource, alpha: number): number {
  * current zoom, so a built mesh stays correct while zooming. Colors are from `packColor`.
  */
 export class MeshBuilder {
-  private pos = new Float32Array(4096 * 2);
+  private positions = new Float32Array(4096 * 2);
   private off = new Int16Array(4096 * 2);
-  private col = new Uint32Array(4096);
+  private colors = new Uint32Array(4096);
   private idx = new Uint32Array(4096 * 3);
   private vn = 0;
   private iN = 0;
@@ -94,17 +94,17 @@ export class MeshBuilder {
   }
 
   private reserve(verts: number, indices: number): void {
-    if (this.vn + verts > this.col.length) {
-      const n = Math.max(this.col.length * 2, this.vn + verts);
-      const pos = new Float32Array(n * 2);
-      pos.set(this.pos.subarray(0, this.vn * 2));
-      const off = new Int16Array(n * 2);
+    if (this.vn + verts > this.colors.length) {
+      const capacity = Math.max(this.colors.length * 2, this.vn + verts);
+      const positions = new Float32Array(capacity * 2);
+      positions.set(this.positions.subarray(0, this.vn * 2));
+      const off = new Int16Array(capacity * 2);
       off.set(this.off.subarray(0, this.vn * 2));
-      const col = new Uint32Array(n);
-      col.set(this.col.subarray(0, this.vn));
-      this.pos = pos;
+      const colors = new Uint32Array(capacity);
+      colors.set(this.colors.subarray(0, this.vn));
+      this.positions = positions;
       this.off = off;
-      this.col = col;
+      this.colors = colors;
     }
     if (this.iN + indices > this.idx.length) {
       const index = new Uint32Array(Math.max(this.idx.length * 2, this.iN + indices));
@@ -115,20 +115,20 @@ export class MeshBuilder {
 
   /** (ox, oy) is a screen-px offset along image axes (keep it within ±512). */
   private vertex(x: number, y: number, color: number, ox = 0, oy = 0): number {
-    const v = this.vn++;
-    this.pos[v * 2] = x;
-    this.pos[v * 2 + 1] = y;
-    this.off[v * 2] = Math.round(ox * OFFSET_STEPS);
-    this.off[v * 2 + 1] = Math.round(oy * OFFSET_STEPS);
-    this.col[v] = color;
-    return v;
+    const index = this.vn++;
+    this.positions[index * 2] = x;
+    this.positions[index * 2 + 1] = y;
+    this.off[index * 2] = Math.round(ox * OFFSET_STEPS);
+    this.off[index * 2 + 1] = Math.round(oy * OFFSET_STEPS);
+    this.colors[index] = color;
+    return index;
   }
 
-  private tri(a: number, b: number, c: number): void {
+  private tri(first: number, second: number, third: number): void {
     const i = this.iN;
-    this.idx[i] = a;
-    this.idx[i + 1] = b;
-    this.idx[i + 2] = c;
+    this.idx[i] = first;
+    this.idx[i + 1] = second;
+    this.idx[i + 2] = third;
     this.iN = i + 3;
   }
 
@@ -138,33 +138,33 @@ export class MeshBuilder {
    */
   fillSquare(cx: number, cy: number, half: number, halfPx: number, color: number): void {
     this.reserve(4, 6);
-    const p = Math.min(halfPx, OFFSET_MAX);
-    const a = this.vertex(cx - half, cy - half, color, -p, -p);
-    const b = this.vertex(cx + half, cy - half, color, p, -p);
-    const c = this.vertex(cx + half, cy + half, color, p, p);
-    const d = this.vertex(cx - half, cy + half, color, -p, p);
-    this.tri(a, b, c);
-    this.tri(a, c, d);
+    const extent = Math.min(halfPx, OFFSET_MAX);
+    const topLeft = this.vertex(cx - half, cy - half, color, -extent, -extent);
+    const topRight = this.vertex(cx + half, cy - half, color, extent, -extent);
+    const bottomRight = this.vertex(cx + half, cy + half, color, extent, extent);
+    const bottomLeft = this.vertex(cx - half, cy + half, color, -extent, extent);
+    this.tri(topLeft, topRight, bottomRight);
+    this.tri(topLeft, bottomRight, bottomLeft);
   }
 
-  fillRect(x: number, y: number, w: number, h: number, color: number): void {
+  fillRect(x: number, y: number, width: number, height: number, color: number): void {
     this.reserve(4, 6);
-    const a = this.vertex(x, y, color);
-    const b = this.vertex(x + w, y, color);
-    const c = this.vertex(x + w, y + h, color);
-    const d = this.vertex(x, y + h, color);
-    this.tri(a, b, c);
-    this.tri(a, c, d);
+    const topLeft = this.vertex(x, y, color);
+    const topRight = this.vertex(x + width, y, color);
+    const bottomRight = this.vertex(x + width, y + height, color);
+    const bottomLeft = this.vertex(x, y + height, color);
+    this.tri(topLeft, topRight, bottomRight);
+    this.tri(topLeft, bottomRight, bottomLeft);
   }
 
   /** A convex polygon (flat x,y list), as a fan. */
   fillConvex(points: ArrayLike<number>, color: number): void {
-    const n = points.length >> 1;
-    if (n < 3) return;
-    this.reserve(n, (n - 2) * 3);
+    const count = points.length >> 1;
+    if (count < 3) return;
+    this.reserve(count, (count - 2) * 3);
     const first = this.vn;
-    for (let i = 0; i < n; i++) this.vertex(points[i * 2] ?? 0, points[i * 2 + 1] ?? 0, color);
-    for (let i = 1; i < n - 1; i++) this.tri(first, first + i, first + i + 1);
+    for (let i = 0; i < count; i++) this.vertex(points[i * 2] ?? 0, points[i * 2 + 1] ?? 0, color);
+    for (let i = 1; i < count - 1; i++) this.tri(first, first + i, first + i + 1);
   }
 
   /** A simple polygon: outer ring first, then holes (flat x,y lists). */
@@ -178,15 +178,15 @@ export class MeshBuilder {
       holes = [];
       for (const ring of rings.slice(1)) {
         holes.push(all.length / 2);
-        for (const v of ring) all.push(v);
+        for (const value of ring) all.push(value);
       }
       flat = all;
     }
     const tris = earcut(flat, holes, 2);
-    const n = flat.length >> 1;
-    this.reserve(n, tris.length);
+    const count = flat.length >> 1;
+    this.reserve(count, tris.length);
     const first = this.vn;
-    for (let i = 0; i < n; i++) this.vertex(flat[i * 2] ?? 0, flat[i * 2 + 1] ?? 0, color);
+    for (let i = 0; i < count; i++) this.vertex(flat[i * 2] ?? 0, flat[i * 2 + 1] ?? 0, color);
     for (let i = 0; i < tris.length; i += 3)
       this.tri(first + (tris[i] ?? 0), first + (tris[i + 1] ?? 0), first + (tris[i + 2] ?? 0));
   }
@@ -196,30 +196,30 @@ export class MeshBuilder {
    * which also cover the corners: at the thin widths chunks use it reads as joined.
    */
   stroke(points: ArrayLike<number>, closed: boolean, width: number, color: number): void {
-    const n = points.length >> 1;
-    if (n < 2 || width <= 0) return;
-    const segs = closed ? n : n - 1;
+    const count = points.length >> 1;
+    if (count < 2 || width <= 0) return;
+    const segs = closed ? count : count - 1;
     this.reserve(segs * 4, segs * 6);
-    const h = Math.min(width / 2, OFFSET_MAX / 2);
+    const half = Math.min(width / 2, OFFSET_MAX / 2);
     for (let i = 0; i < segs; i++) {
-      const j = (i + 1) % n;
+      const j = (i + 1) % count;
       const x0 = points[i * 2] ?? 0;
       const y0 = points[i * 2 + 1] ?? 0;
       const x1 = points[j * 2] ?? 0;
       const y1 = points[j * 2 + 1] ?? 0;
       const dx = x1 - x0;
       const dy = y1 - y0;
-      const len = Math.hypot(dx, dy);
-      if (len === 0) continue;
-      const ux = (dx / len) * h;
-      const uy = (dy / len) * h;
+      const length = Math.hypot(dx, dy);
+      if (length === 0) continue;
+      const ux = (dx / length) * half;
+      const uy = (dy / length) * half;
       // Normal (-uy, ux); ends pushed out by half the width. All of it in screen px.
-      const a = this.vertex(x0, y0, color, -ux - uy, -uy + ux);
-      const b = this.vertex(x1, y1, color, ux - uy, uy + ux);
-      const c = this.vertex(x1, y1, color, ux + uy, uy - ux);
-      const d = this.vertex(x0, y0, color, -ux + uy, -uy - ux);
-      this.tri(a, b, c);
-      this.tri(a, c, d);
+      const startLeft = this.vertex(x0, y0, color, -ux - uy, -uy + ux);
+      const endLeft = this.vertex(x1, y1, color, ux - uy, uy + ux);
+      const endRight = this.vertex(x1, y1, color, ux + uy, uy - ux);
+      const startRight = this.vertex(x0, y0, color, -ux + uy, -uy - ux);
+      this.tri(startLeft, endLeft, endRight);
+      this.tri(startLeft, endRight, startRight);
     }
   }
 
@@ -237,20 +237,21 @@ export class MeshBuilder {
     pixel: number,
   ): void {
     this.baked = true;
-    for (const d of dashLine(points, closed, on * pixel, off * pixel))
-      this.stroke(d, false, width, color);
+    for (const dash of dashLine(points, closed, on * pixel, off * pixel))
+      this.stroke(dash, false, width, color);
   }
 
-  /** A disc of radius `r` screen px at any zoom (keypoints). */
-  fillCircle(cx: number, cy: number, r: number, color: number, segments = 12): void {
+  /** A disc of `radius` screen px at any zoom (keypoints). */
+  fillCircle(cx: number, cy: number, radius: number, color: number, segments = 12): void {
     this.reserve(segments + 1, segments * 3);
-    const c = this.vertex(cx, cy, color);
-    const rr = Math.min(r, OFFSET_MAX);
+    const center = this.vertex(cx, cy, color);
+    const rr = Math.min(radius, OFFSET_MAX);
     for (let i = 0; i < segments; i++) {
-      const t = (i / segments) * Math.PI * 2;
-      this.vertex(cx, cy, color, Math.cos(t) * rr, Math.sin(t) * rr);
+      const angle = (i / segments) * Math.PI * 2;
+      this.vertex(cx, cy, color, Math.cos(angle) * rr, Math.sin(angle) * rr);
     }
-    for (let i = 0; i < segments; i++) this.tri(c, c + 1 + i, c + 1 + ((i + 1) % segments));
+    for (let i = 0; i < segments; i++)
+      this.tri(center, center + 1 + i, center + 1 + ((i + 1) % segments));
   }
 
   /**
@@ -264,9 +265,9 @@ export class MeshBuilder {
       return undefined;
     }
     const out: MeshArrays = {
-      positions: this.pos.slice(0, this.vn * 2),
+      positions: this.positions.slice(0, this.vn * 2),
       offsets: this.off.slice(0, this.vn * 2),
-      colors: new Uint8Array(this.col.buffer.slice(0, this.vn * 4)),
+      colors: new Uint8Array(this.colors.buffer.slice(0, this.vn * 4)),
       indices: this.idx.slice(0, this.iN),
     };
     this.vn = 0;
@@ -300,7 +301,7 @@ export interface MeshArrays {
 
 /** Destroys a mesh from `MeshBuilder.finish` with its geometry (the shader is shared). */
 export function destroyBuiltMesh(mesh: BuiltMesh): void {
-  const g = mesh.geometry;
+  const geometry = mesh.geometry;
   mesh.destroy();
-  g.destroy();
+  geometry.destroy();
 }

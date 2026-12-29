@@ -1,5 +1,4 @@
 export { createMasks, generateAnnotations } from './lib/sample-data';
-export type { MaskStore } from './lib/sample-data';
 export { CLASSES, classColor, className } from './model/classes';
 export { isLocked, toggleLock, unlocked } from './model/lock';
 export { isPrediction, predictionScore } from './model/prediction';
@@ -15,4 +14,3 @@ export {
   maskLookup,
   selectionCard,
 } from './ui/decorators';
-export type { CardActions } from './ui/decorators';

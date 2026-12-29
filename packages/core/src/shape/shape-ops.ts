@@ -1,3 +1,5 @@
+import { isBuiltinShape } from '../types';
+import type { PolygonShape, Rect, Shape } from '../types';
 import {
   bboxBounds,
   ellipseBounds,
@@ -7,11 +9,9 @@ import {
 } from './geometry';
 import { shapeToRings } from './measure';
 import { polygonIntersection } from './polygon';
-import { isBuiltinShape } from './types';
-import type { PolygonShape, Rect, Shape } from './types';
 
 const moveFlat = (points: readonly number[], dx: number, dy: number) =>
-  points.map((v, i) => (i % 2 === 0 ? v + dx : v + dy));
+  points.map((value, i) => (i % 2 === 0 ? value + dx : value + dy));
 
 /** Axis-aligned bounds of a built-in vector shape, or undefined (masks, custom shapes). */
 export function shapeBounds(shape: Shape): Rect | undefined {
@@ -42,7 +42,7 @@ export function translateShape(shape: Shape, dx: number, dy: number): Shape {
     case 'ellipse':
       return { ...shape, cx: shape.cx + dx, cy: shape.cy + dy };
     case 'polygon':
-      return { ...shape, rings: shape.rings.map((r) => moveFlat(r, dx, dy)) };
+      return { ...shape, rings: shape.rings.map((ring) => moveFlat(ring, dx, dy)) };
     case 'polyline':
     case 'keypoints':
       return { ...shape, points: moveFlat(shape.points, dx, dy) };
@@ -81,13 +81,15 @@ export function clipShapeToRect(shape: Shape, rect: Rect): Shape[] {
   const y1 = rect.y + rect.height;
   switch (shape.type) {
     case 'bbox': {
-      const s = shape;
-      if (!s.rotation) {
-        const nx = Math.max(x0, s.x);
-        const ny = Math.max(y0, s.y);
-        const w = Math.min(x1, s.x + s.width) - nx;
-        const h = Math.min(y1, s.y + s.height) - ny;
-        return w > 0 && h > 0 ? [{ ...s, x: nx, y: ny, width: w, height: h }] : [];
+      const box = shape;
+      if (!box.rotation) {
+        const nx = Math.max(x0, box.x);
+        const ny = Math.max(y0, box.y);
+        const width = Math.min(x1, box.x + box.width) - nx;
+        const height = Math.min(y1, box.y + box.height) - ny;
+        return width > 0 && height > 0
+          ? [{ ...box, x: nx, y: ny, width: width, height: height }]
+          : [];
       }
       return clipArea(shape, rect);
     }
@@ -97,18 +99,21 @@ export function clipShapeToRect(shape: Shape, rect: Rect): Shape[] {
     case 'polyline':
       return clipPolyline(shape.points, rect).map((points) => ({ ...shape, points }));
     case 'keypoints': {
-      const s = shape;
-      const points = s.points.slice();
-      const vis = Array.from({ length: points.length / 2 }, (_, i) => s.visibility?.[i] ?? 2);
-      for (let i = 0; i < vis.length; i++) {
+      const line = shape;
+      const points = line.points.slice();
+      const visibility = Array.from(
+        { length: points.length / 2 },
+        (_, i) => line.visibility?.[i] ?? 2,
+      );
+      for (let i = 0; i < visibility.length; i++) {
         const x = points[i * 2] ?? 0;
         const y = points[i * 2 + 1] ?? 0;
         if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue;
-        vis[i] = 0;
+        visibility[i] = 0;
         points[i * 2] = Math.min(x1, Math.max(x0, x));
         points[i * 2 + 1] = Math.min(y1, Math.max(y0, y));
       }
-      return [{ ...s, points, visibility: vis }];
+      return [{ ...line, points, visibility }];
     }
     case 'mask':
       return [shape];
@@ -118,9 +123,12 @@ export function clipShapeToRect(shape: Shape, rect: Rect): Shape[] {
 function clipArea(shape: Shape, rect: Rect): Shape[] {
   const rings = shapeToRings(shape);
   if (!rings) return [shape];
-  const { x, y, width: w, height: h } = rect;
-  const box = [[x, y, x + w, y, x + w, y + h, x, y + h]];
-  return polygonIntersection(rings, box).map((r): PolygonShape => ({ type: 'polygon', rings: r }));
+  const { x, y, width, height } = rect;
+  const box = [[x, y, x + width, y, x + width, y + height, x, y + height]];
+  return polygonIntersection(rings, box).map((pieces): PolygonShape => ({
+    type: 'polygon',
+    rings: pieces,
+  }));
 }
 
 /** Liang–Barsky per segment; consecutive inside pieces are joined into one polyline. */
@@ -141,19 +149,19 @@ function clipPolyline(points: readonly number[], rect: Rect): number[][] {
     let t0 = 0;
     let t1 = 1;
     let ok = true;
-    for (const [p, q] of [
+    for (const [slope, offset] of [
       [-dx, ax - x0],
       [dx, x1 - ax],
       [-dy, ay - y0],
       [dy, y1 - ay],
     ] as const) {
-      if (p === 0) {
-        if (q < 0) ok = false;
+      if (slope === 0) {
+        if (offset < 0) ok = false;
         continue;
       }
-      const t = q / p;
-      if (p < 0) t0 = Math.max(t0, t);
-      else t1 = Math.min(t1, t);
+      const ratio = offset / slope;
+      if (slope < 0) t0 = Math.max(t0, ratio);
+      else t1 = Math.min(t1, ratio);
     }
     if (!ok || t0 > t1) {
       current = null;
@@ -170,5 +178,5 @@ function clipPolyline(points: readonly number[], rect: Rect): number[][] {
     current.push(ex, ey);
     if (t1 < 1) current = null;
   }
-  return out.filter((p) => p.length >= 4);
+  return out.filter((points) => points.length >= 4);
 }

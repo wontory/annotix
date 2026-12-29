@@ -64,9 +64,9 @@ export class GuideLayer {
         step * 2,
     };
     const pg = typeof options.pixelGrid === 'object' ? options.pixelGrid : {};
-    const gridOn =
-      !!options.grid && options.grid.spacing > 0 && options.grid.spacing * transform.scale >= 8;
-    const pixelOn = !!options.pixelGrid && transform.scale >= (pg.minScale ?? 8);
+    const spacing = options.grid ? options.grid.spacing : 0;
+    const gridOn = spacing > 0 && spacing * transform.scale >= 8;
+    const pixelOn = Boolean(options.pixelGrid) && transform.scale >= (pg.minScale ?? 8);
     if (!gridOn && !pixelOn) {
       // Nothing to show at this zoom: leave the Graphics alone (no per-frame GPU rebuild).
       if (this.gridDrawn) this.gridG.clear();

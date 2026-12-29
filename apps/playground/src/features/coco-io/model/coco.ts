@@ -6,7 +6,7 @@ import { classColor, CLASSES, isPrediction } from '@/entities/annotation';
 import type { History } from '@/shared/lib';
 
 /**
- * COCO import/export, written as an app would: annotix only draws, the format is yours.
+ * COCO import/export, written as an app would: Annotix only draws, the format is yours.
  * Standard fields carry what COCO can express (bbox, polygons, RLE masks, keypoints);
  * what it can't (rotated boxes, ellipses, polylines, our ids) rides along in `attributes`,
  * so a round trip through this app is lossless and other tools still read the rest.
@@ -40,51 +40,51 @@ export interface CocoFile {
   annotations: CocoAnnotation[];
 }
 
-const round = (v: number) => Math.round(v * 100) / 100;
+const round = (value: number) => Math.round(value * 100) / 100;
 const flat = (points: readonly number[]) => points.map(round);
 
 /** COCO uncompressed RLE of a region: column-major runs over the whole image, starting with 0s. */
 function rleOf(bits: Uint8Array, rect: Rect, image: { width: number; height: number }): CocoRle {
-  const { width: W, height: H } = image;
+  const { width: imageWidth, height: imageHeight } = image;
   const counts: number[] = [];
   let current = 0; // value of the run being counted; COCO counts start with a run of 0s
   let run = 0;
-  const emit = (v: number, len: number) => {
-    if (len <= 0) return;
-    if (v === current) run += len;
+  const emit = (value: number, length: number) => {
+    if (length <= 0) return;
+    if (value === current) run += length;
     else {
       counts.push(run);
-      run = len;
-      current = v;
+      run = length;
+      current = value;
     }
   };
-  emit(0, rect.x * H); // whole columns left of the region
+  emit(0, rect.x * imageHeight); // whole columns left of the region
   for (let x = 0; x < rect.width; x++) {
     emit(0, rect.y); // above
     for (let y = 0; y < rect.height; y++) emit(bits[y * rect.width + x] ? 1 : 0, 1);
-    emit(0, H - rect.y - rect.height); // below
+    emit(0, imageHeight - rect.y - rect.height); // below
   }
-  emit(0, (W - rect.x - rect.width) * H);
+  emit(0, (imageWidth - rect.x - rect.width) * imageHeight);
   counts.push(run);
-  return { size: [H, W], counts };
+  return { size: [imageHeight, imageWidth], counts };
 }
 
 /** Decode an uncompressed RLE into the bounding region only (`bbox`), row-major. */
 function decodeRle(rle: CocoRle, rect: Rect): Uint8Array {
-  const [H] = rle.size;
+  const [imageHeight] = rle.size;
   const out = new Uint8Array(rect.width * rect.height);
-  let pos = 0;
-  let v = 0;
-  for (const n of rle.counts) {
-    if (v === 1) {
-      for (let p = pos; p < pos + n; p++) {
-        const x = Math.floor(p / H) - rect.x;
-        const y = (p % H) - rect.y;
+  let position = 0;
+  let value = 0;
+  for (const runLength of rle.counts) {
+    if (value === 1) {
+      for (let offset = position; offset < position + runLength; offset++) {
+        const x = Math.floor(offset / imageHeight) - rect.x;
+        const y = (offset % imageHeight) - rect.y;
         if (x >= 0 && y >= 0 && x < rect.width && y < rect.height) out[y * rect.width + x] = 255;
       }
     }
-    pos += n;
-    v ^= 1;
+    position += runLength;
+    value ^= 1;
   }
   return out;
 }
@@ -106,21 +106,24 @@ export function exportCoco(
   fileName: string,
 ): { file: CocoFile; extras: number } {
   const image = engine.viewport.imageSize;
-  const categories: CocoCategory[] = CLASSES.map((c, i) => ({ id: i + 1, name: c.id }));
+  const categories: CocoCategory[] = CLASSES.map((labelClass, i) => ({
+    id: i + 1,
+    name: labelClass.id,
+  }));
   const catOf = (cls?: string) =>
     Math.max(
       0,
-      CLASSES.findIndex((c) => c.id === cls),
+      CLASSES.findIndex((labelClass) => labelClass.id === cls),
     ) + 1;
   const annotations: CocoAnnotation[] = [];
   let extras = 0;
-  let n = 0;
+  let nextId = 0;
   engine.forEach((annotation, bounds) => {
     // Overlaid model output is not part of the labels.
     if (isPrediction(annotation)) return;
     const shape = annotation.shape;
     const base: CocoAnnotation = {
-      id: ++n,
+      id: ++nextId,
       image_id: 1,
       category_id: catOf(annotation.classId),
       bbox: [round(bounds.x), round(bounds.y), round(bounds.width), round(bounds.height)],
@@ -140,24 +143,27 @@ export function exportCoco(
     }
     switch (shape.type) {
       case 'bbox': {
-        const { x, y, width: w, height: h, rotation } = shape;
-        base.area = round(w * h);
+        const { x, y, width: boxWidth, height: boxHeight, rotation } = shape;
+        base.area = round(boxWidth * boxHeight);
         if (rotation) {
           keepShape();
           const cos = Math.cos(rotation);
           const sin = Math.sin(rotation);
-          const cx = x + w / 2;
-          const cy = y + h / 2;
+          const cx = x + boxWidth / 2;
+          const cy = y + boxHeight / 2;
           const points: number[] = [];
           for (const [dx, dy] of [
-            [-w / 2, -h / 2],
-            [w / 2, -h / 2],
-            [w / 2, h / 2],
-            [-w / 2, h / 2],
+            [-boxWidth / 2, -boxHeight / 2],
+            [boxWidth / 2, -boxHeight / 2],
+            [boxWidth / 2, boxHeight / 2],
+            [-boxWidth / 2, boxHeight / 2],
           ] as const)
             points.push(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
           base.segmentation = [flat(points)];
-        } else base.segmentation = [flat([x, y, x + w, y, x + w, y + h, x, y + h])];
+        } else
+          base.segmentation = [
+            flat([x, y, x + boxWidth, y, x + boxWidth, y + boxHeight, x, y + boxHeight]),
+          ];
         break;
       }
       case 'ellipse':
@@ -172,9 +178,9 @@ export function exportCoco(
         else {
           // COCO polygons have no holes: rasterize into an RLE instead.
           const rect = intRect(bounds);
-          const tmp = new MaskData(image);
-          tmp.paintPolygon(rings);
-          base.segmentation = rleOf(tmp.readRegion(rect), rect, image);
+          const scratch = new MaskData(image);
+          scratch.paintPolygon(rings);
+          base.segmentation = rleOf(scratch.readRegion(rect), rect, image);
         }
         break;
       }
@@ -185,16 +191,16 @@ export function exportCoco(
         const kp: number[] = [];
         let visible = 0;
         for (let i = 0; i < shape.points.length / 2; i++) {
-          const v = shape.visibility?.[i] ?? 2;
-          if (v > 0) visible++;
-          kp.push(round(shape.points[i * 2] ?? 0), round(shape.points[i * 2 + 1] ?? 0), v);
+          const visibility = shape.visibility?.[i] ?? 2;
+          if (visibility > 0) visible++;
+          kp.push(round(shape.points[i * 2] ?? 0), round(shape.points[i * 2 + 1] ?? 0), visibility);
         }
         base.keypoints = kp;
         base.num_keypoints = visible;
         const cat = categories[base.category_id - 1];
         if (cat && !cat.keypoints) {
           cat.keypoints = Array.from({ length: kp.length / 3 }, (_, i) => `p${i + 1}`);
-          cat.skeleton = (shape.edges ?? []).map(([p, q]) => [p + 1, q + 1]);
+          cat.skeleton = (shape.edges ?? []).map(([from, to]) => [from + 1, to + 1]);
         }
         break;
       }
@@ -222,15 +228,18 @@ export function exportCoco(
 }
 
 /** The 4-corner axis-aligned polygon of `bbox`, in any order. */
-function isBoxRing(r: readonly number[], [x, y, w, h]: CocoAnnotation['bbox']): boolean {
-  if (r.length !== 8) return false;
+function isBoxRing(
+  ring: readonly number[],
+  [x, y, boxWidth, boxHeight]: CocoAnnotation['bbox'],
+): boolean {
+  if (ring.length !== 8) return false;
   const eps = 0.02;
-  const xs = [x, x + w];
-  const ys = [y, y + h];
+  const xs = [x, x + boxWidth];
+  const ys = [y, y + boxHeight];
   for (let i = 0; i < 8; i += 2)
     if (
-      !xs.some((v) => Math.abs((r[i] ?? 0) - v) < eps) ||
-      !ys.some((v) => Math.abs((r[i + 1] ?? 0) - v) < eps)
+      !xs.some((edge) => Math.abs((ring[i] ?? 0) - edge) < eps) ||
+      !ys.some((edge) => Math.abs((ring[i + 1] ?? 0) - edge) < eps)
     )
       return false;
   return true;
@@ -250,60 +259,69 @@ export function importCoco(
 ): ImportResult {
   const image = engine.viewport.imageSize;
   const imgId = file.images?.[0]?.id ?? 1;
-  const cats = new Map((file.categories ?? []).map((c) => [c.id, c]));
+  const cats = new Map((file.categories ?? []).map((category) => [category.id, category]));
   const clsOf = (id: number) => {
     const name = cats.get(id)?.name;
-    return CLASSES.find((c) => c.id === name || c.name === name)?.id ?? name ?? 'cell';
+    return (
+      CLASSES.find((labelClass) => labelClass.id === name || labelClass.name === name)?.id ??
+      name ??
+      'cell'
+    );
   };
   const made: Annotation[] = [];
   let skipped = 0;
   const stamp = Date.now().toString(36);
-  for (const c of file.annotations ?? []) {
-    if (c.image_id !== imgId) continue;
-    const cls = clsOf(c.category_id);
-    let id = c.attributes?.annotix_id ?? `coco-${stamp}-${c.id}`;
+  for (const entry of file.annotations ?? []) {
+    if (entry.image_id !== imgId) continue;
+    const cls = clsOf(entry.category_id);
+    let id = entry.attributes?.annotix_id ?? `coco-${stamp}-${entry.id}`;
     if (engine.get(id)) id = `${id}-${stamp}`;
     const add = (shape: Shape, suffix = '') => made.push({ id: id + suffix, classId: cls, shape });
-    const seg = c.segmentation;
-    if (c.attributes?.annotix_shape) add(c.attributes.annotix_shape);
-    else if (c.keypoints?.length) {
+    const seg = entry.segmentation;
+    if (entry.attributes?.annotix_shape) add(entry.attributes.annotix_shape);
+    else if (entry.keypoints?.length) {
       const points: number[] = [];
       const visibility: number[] = [];
-      for (let i = 0; i + 2 < c.keypoints.length; i += 3) {
-        points.push(c.keypoints[i] ?? 0, c.keypoints[i + 1] ?? 0);
-        visibility.push(c.keypoints[i + 2] ?? 0);
+      for (let i = 0; i + 2 < entry.keypoints.length; i += 3) {
+        points.push(entry.keypoints[i] ?? 0, entry.keypoints[i + 1] ?? 0);
+        visibility.push(entry.keypoints[i + 2] ?? 0);
       }
-      const sk = cats.get(c.category_id)?.skeleton ?? [];
+      const sk = cats.get(entry.category_id)?.skeleton ?? [];
       add({
         type: 'keypoints',
         points,
         visibility,
-        edges: sk.map(([p, q]): [number, number] => [p - 1, q - 1]),
+        edges: sk.map(([from, to]): [number, number] => [from - 1, to - 1]),
       });
     } else if (seg && !Array.isArray(seg)) {
       if (!Array.isArray(seg.counts)) {
         skipped++; // compressed RLE strings need pycocotools' LEB128 decoder; not shown here
         continue;
       }
-      const rect = intRect({ x: c.bbox[0], y: c.bbox[1], width: c.bbox[2], height: c.bbox[3] });
+      const rect = intRect({
+        x: entry.bbox[0],
+        y: entry.bbox[1],
+        width: entry.bbox[2],
+        height: entry.bbox[3],
+      });
       const mask = new MaskData(image);
       mask.writeRegion(rect, decodeRle(seg, rect), { skipZero: true });
       masks.set(id, mask);
       engine.addMask(id, mask, { color: classColor(cls), alpha: 0.45 });
       add({ type: 'mask', maskId: id });
-    } else if (Array.isArray(seg) && seg.length === 1 && isBoxRing(seg[0] ?? [], c.bbox)) {
+    } else if (Array.isArray(seg) && seg.length === 1 && isBoxRing(seg[0] ?? [], entry.bbox)) {
       // A box exported with its corner polygon (as most tools do) comes back as a box.
-      const [x, y, w, h] = c.bbox;
-      add({ type: 'bbox', x, y, width: w, height: h });
+      const [x, y, boxWidth, boxHeight] = entry.bbox;
+      add({ type: 'bbox', x, y, width: boxWidth, height: boxHeight });
     } else if (Array.isArray(seg) && seg.length) {
       // Several polygons are parts of one object; each becomes its own label here.
       seg.forEach((ring, i) => {
         if (ring.length >= 6)
           add({ type: 'polygon', rings: [ring] }, seg.length > 1 ? `-${i + 1}` : '');
       });
-    } else if (c.bbox) {
-      const [x, y, w, h] = c.bbox;
-      add({ type: 'bbox', x, y, width: w, height: h });
+    } else if (entry.bbox) {
+      const [x, y, boxWidth, boxHeight] = entry.bbox;
+      add({ type: 'bbox', x, y, width: boxWidth, height: boxHeight });
     } else skipped++;
   }
   const run = () => {

@@ -1,4 +1,4 @@
-import { css, cx } from '#styled-system/css/index.js';
+import { css } from '#styled-system/css/index.js';
 
 import { CLASSES } from '@/entities/annotation';
 import { hex } from '@/shared/lib';
@@ -34,24 +34,31 @@ export interface ClassPanelProps {
   flashed: string | undefined;
 }
 
-export function ClassPanel(props: ClassPanelProps) {
+export function ClassPanel({
+  classId,
+  onClassId,
+  counts,
+  hidden,
+  onToggleHidden,
+  flashed,
+}: ClassPanelProps) {
   return (
     <Section title="Classes">
-      <RadioGroup label="Class" value={props.classId} onValueChange={props.onClassId}>
-        {CLASSES.map((c, i) => {
-          const off = props.hidden.has(c.id);
+      <RadioGroup label="Class" value={classId} onValueChange={onClassId}>
+        {CLASSES.map((labelClass, i) => {
+          const off = hidden.has(labelClass.id);
           return (
             <div
-              key={c.id}
-              className={cx('class-row', s.row)}
+              key={labelClass.id}
+              className={s.row}
               data-hidden={off ? '' : undefined}
-              data-flash={props.flashed === c.id ? '' : undefined}
+              data-flash={flashed === labelClass.id ? '' : undefined}
             >
-              <RadioItem value={c.id} className={s.item} textClassName={s.text}>
-                <span className={s.swatch} style={{ background: hex(c.color) }} />
-                {c.name}
+              <RadioItem value={labelClass.id} className={s.item} textClassName={s.text}>
+                <span className={s.swatch} style={{ background: hex(labelClass.color) }} />
+                {labelClass.name}
                 <Badge size="xs" className={s.count}>
-                  {(props.counts.get(c.id) ?? 0).toLocaleString()}
+                  {(counts.get(labelClass.id) ?? 0).toLocaleString()}
                 </Badge>
                 <Kbd>{i + 1}</Kbd>
               </RadioItem>
@@ -59,8 +66,8 @@ export function ClassPanel(props: ClassPanelProps) {
                 variant="ghost"
                 tone={off ? 'warning' : 'neutral'}
                 aria-pressed={!off}
-                aria-label={`${off ? 'Show' : 'Hide'} ${c.name}`}
-                onClick={() => props.onToggleHidden(c.id)}
+                aria-label={`${off ? 'Show' : 'Hide'} ${labelClass.name}`}
+                onClick={() => onToggleHidden(labelClass.id)}
               >
                 <Icon name={off ? 'hide' : 'show'} />
               </Button>

@@ -1,7 +1,7 @@
-import { simplifyFlat } from './geometry';
+import { simplifyFlat } from '../shape/geometry';
+import { pointInPolygon } from '../shape/polygon';
+import type { Rect } from '../types';
 import type { MaskData } from './mask';
-import { pointInPolygon } from './polygon';
-import type { Rect } from './types';
 
 export interface MaskToPolygonsOptions {
   /** Only pixels equal to this value count as inside. Default: any value above `threshold`. */
@@ -38,49 +38,53 @@ export function maskToPolygons(mask: MaskData, options: MaskToPolygonsOptions = 
     if (x1 <= x0 || y1 <= y0) return [];
     bounds = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
   }
-  const W = bounds.width;
-  const H = bounds.height;
+  const width = bounds.width;
+  const height = bounds.height;
   // bit 0: inside, bit 1: top edge already traced.
-  const g = new Uint8Array(W * H);
+  const grid = new Uint8Array(width * height);
   const { value, threshold = 0 } = options;
   const lut = new Uint8Array(256);
-  for (let v = 0; v < 256; v++)
-    lut[v] = (value !== undefined ? v === value : v > threshold) ? 1 : 0;
+  for (let level = 0; level < 256; level++)
+    lut[level] = (value !== undefined ? level === value : level > threshold) ? 1 : 0;
 
   const tileSize = mask.tileSize;
   for (
     let ty = Math.floor(bounds.y / tileSize);
-    ty <= Math.floor((bounds.y + H - 1) / tileSize);
+    ty <= Math.floor((bounds.y + height - 1) / tileSize);
     ty++
   )
     for (
       let tx = Math.floor(bounds.x / tileSize);
-      tx <= Math.floor((bounds.x + W - 1) / tileSize);
+      tx <= Math.floor((bounds.x + width - 1) / tileSize);
       tx++
     ) {
       if (!mask.hasTile(tx, ty)) continue;
       const box = mask.tileBounds(tx, ty);
       const x0 = Math.max(box.x, bounds.x);
-      const x1 = Math.min(box.x + box.width, bounds.x + W);
+      const x1 = Math.min(box.x + box.width, bounds.x + width);
       const y0 = Math.max(box.y, bounds.y);
-      const y1 = Math.min(box.y + box.height, bounds.y + H);
+      const y1 = Math.min(box.y + box.height, bounds.y + height);
       const fill = mask.tileFill(tx, ty);
       if (fill !== undefined) {
         if (!lut[fill]) continue;
         for (let y = y0; y < y1; y++)
-          g.fill(1, (y - bounds.y) * W + x0 - bounds.x, (y - bounds.y) * W + x1 - bounds.x);
+          grid.fill(
+            1,
+            (y - bounds.y) * width + x0 - bounds.x,
+            (y - bounds.y) * width + x1 - bounds.x,
+          );
         continue;
       }
       const data = mask.readTile(tx, ty);
       if (!data) continue;
       for (let y = y0; y < y1; y++) {
-        const src = (y - box.y) * tileSize - box.x;
-        const dst = (y - bounds.y) * W - bounds.x;
-        for (let x = x0; x < x1; x++) g[dst + x] = lut[data[src + x] ?? 0] ?? 0;
+        const source = (y - box.y) * tileSize - box.x;
+        const target = (y - bounds.y) * width - bounds.x;
+        for (let x = x0; x < x1; x++) grid[target + x] = lut[data[source + x] ?? 0] ?? 0;
       }
     }
 
-  return tracePolygons(g, W, H, bounds.x, bounds.y, options);
+  return tracePolygons(grid, width, height, bounds.x, bounds.y, options);
 }
 
 export interface BitmapToPolygonsOptions {
@@ -107,80 +111,80 @@ export function bitmapToPolygons(
   height: number,
   options: BitmapToPolygonsOptions = {},
 ): number[][][] {
-  const t = options.threshold ?? 0;
-  const g = new Uint8Array(width * height);
-  for (let i = 0; i < g.length; i++) if ((bits[i] ?? 0) > t) g[i] = 1;
+  const threshold = options.threshold ?? 0;
+  const grid = new Uint8Array(width * height);
+  for (let i = 0; i < grid.length; i++) if ((bits[i] ?? 0) > threshold) grid[i] = 1;
   const k = options.scale ?? 1;
   const [ox, oy] = options.origin ?? [0, 0];
-  const polys = tracePolygons(g, width, height, 0, 0, { simplify: 0, minArea: 0 });
+  const polys = tracePolygons(grid, width, height, 0, 0, { simplify: 0, minArea: 0 });
   const tolerance = options.simplify ?? 1;
   const minArea = options.minArea ?? 0;
   const out: number[][][] = [];
   for (const rings of polys) {
     const mapped = rings
-      .map((r) => r.map((v, i) => (i % 2 === 0 ? ox + v * k : oy + v * k)))
-      .filter((r, i) => i === 0 || Math.abs(ringArea(r)) >= minArea);
+      .map((ring) => ring.map((value, i) => (i % 2 === 0 ? ox + value * k : oy + value * k)))
+      .filter((ring, i) => i === 0 || Math.abs(ringArea(ring)) >= minArea);
     const outer = mapped[0];
     if (!outer || Math.abs(ringArea(outer)) < minArea) continue;
-    out.push(tolerance > 0 ? mapped.map((r) => simplifyFlat(r, tolerance, true)) : mapped);
+    out.push(tolerance > 0 ? mapped.map((ring) => simplifyFlat(ring, tolerance, true)) : mapped);
   }
   return out;
 }
 
-const ringArea = (r: readonly number[]) => {
-  let s = 0;
-  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
-    s += (r[j] ?? 0) * (r[i + 1] ?? 0) - (r[i] ?? 0) * (r[j + 1] ?? 0);
-  return s / 2;
-};
+function ringArea(ring: readonly number[]) {
+  let sum = 0;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2)
+    sum += (ring[j] ?? 0) * (ring[i + 1] ?? 0) - (ring[i] ?? 0) * (ring[j + 1] ?? 0);
+  return sum / 2;
+}
 
 /** Traces a grid whose bit 0 marks inside pixels (bit 1 is used as scratch). */
 function tracePolygons(
   grid: Uint8Array,
-  W: number,
-  H: number,
+  width: number,
+  height: number,
   bx: number,
   by: number,
   options: { simplify?: number; minArea?: number },
 ): number[][][] {
   const b = { x: bx, y: by };
   const inside = (x: number, y: number) =>
-    x >= 0 && y >= 0 && x < W && y < H && ((grid[y * W + x] ?? 0) & 1) === 1;
+    x >= 0 && y >= 0 && x < width && y < height && ((grid[y * width + x] ?? 0) & 1) === 1;
 
   // Trace every loop of pixel edges with the inside on the right. Each loop has at least one
   // top edge (pixel inside, pixel above outside); those start traces and mark them done.
   const loops: { ring: number[]; probe: [number, number] }[] = [];
   const DX = [1, 0, -1, 0];
   const DY = [0, 1, 0, -1];
-  for (let py = 0; py < H; py++)
-    for (let px = 0; px < W; px++) {
-      const i = py * W + px;
+  for (let py = 0; py < height; py++)
+    for (let px = 0; px < width; px++) {
+      const i = py * width + px;
       if (((grid[i] ?? 0) & 3) !== 1 || inside(px, py - 1)) continue;
       const ring: number[] = [];
       let x = px;
       let y = py;
-      let dir = 0; // 0 right, 1 down, 2 left, 3 up
-      let prev = -1;
+      let direction = 0; // 0 right, 1 down, 2 left, 3 up
+      let previous = -1;
       do {
-        if (dir === 0) grid[y * W + x] = (grid[y * W + x] ?? 0) | 2;
-        if (dir !== prev) ring.push(x + b.x, y + b.y);
-        prev = dir;
-        x += DX[dir] ?? 0;
-        y += DY[dir] ?? 0;
+        if (direction === 0) grid[y * width + x] = (grid[y * width + x] ?? 0) | 2;
+        if (direction !== previous) ring.push(x + b.x, y + b.y);
+        previous = direction;
+        x += DX[direction] ?? 0;
+        y += DY[direction] ?? 0;
         // Pixels around vertex (x, y): a top-left, bb top-right, c bottom-left, d bottom-right.
         const a = inside(x - 1, y - 1);
         const bb = inside(x, y - 1);
-        const c = inside(x - 1, y);
-        const d = inside(x, y);
-        if (a && d && !bb && !c) dir = dir === 1 ? 0 : 2; // saddle: turn left to keep diagonals together
-        else if (bb && c && !a && !d) dir = dir === 0 ? 3 : 1;
-        else if (d && !bb) dir = 0;
-        else if (c && !d) dir = 1;
-        else if (a && !c) dir = 2;
-        else dir = 3;
-      } while (x !== px || y !== py || dir !== 0);
+        const bottomLeft = inside(x - 1, y);
+        const bottomRight = inside(x, y);
+        if (a && bottomRight && !bb && !bottomLeft) direction = direction === 1 ? 0 : 2; // saddle: turn left to keep diagonals together
+        else if (bb && bottomLeft && !a && !bottomRight) direction = direction === 0 ? 3 : 1;
+        else if (bottomRight && !bb) direction = 0;
+        else if (bottomLeft && !bottomRight) direction = 1;
+        else if (a && !bottomLeft) direction = 2;
+        else direction = 3;
+      } while (x !== px || y !== py || direction !== 0);
       // The start vertex is a corner unless the loop entered it heading right already.
-      if (prev === 0) ring.splice(0, 2);
+      if (previous === 0) ring.splice(0, 2);
       loops.push({ ring, probe: [px + b.x + 0.5, py + b.y + 0.5] });
     }
 
@@ -190,9 +194,9 @@ function tracePolygons(
   const outers: Outer[] = [];
   const holes: { ring: number[]; probe: [number, number] }[] = [];
   for (const { ring, probe } of loops) {
-    const A = ringArea(ring);
-    if (Math.abs(A) < minArea || Math.abs(A) === 0) continue;
-    if (A > 0) {
+    const area = ringArea(ring);
+    if (Math.abs(area) < minArea || Math.abs(area) === 0) continue;
+    if (area > 0) {
       let x0 = Infinity;
       let y0 = Infinity;
       let x1 = -Infinity;
@@ -205,7 +209,7 @@ function tracePolygons(
       }
       outers.push({
         ring,
-        area: A,
+        area: area,
         box: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
         holes: [],
       });
@@ -215,19 +219,21 @@ function tracePolygons(
       holes.push({ ring, probe });
     }
   }
-  outers.sort((p, q) => p.area - q.area);
-  for (const h of holes) {
-    const [hx, hy] = h.probe;
+  outers.sort((first, second) => first.area - second.area);
+  for (const hole of holes) {
+    const [hx, hy] = hole.probe;
     const owner = outers.find(
-      (o) =>
-        hx >= o.box.x &&
-        hx <= o.box.x + o.box.width &&
-        hy >= o.box.y &&
-        hy <= o.box.y + o.box.height &&
-        pointInPolygon([o.ring], hx, hy),
+      (outer) =>
+        hx >= outer.box.x &&
+        hx <= outer.box.x + outer.box.width &&
+        hy >= outer.box.y &&
+        hy <= outer.box.y + outer.box.height &&
+        pointInPolygon([outer.ring], hx, hy),
     );
-    owner?.holes.push(h.ring);
+    owner?.holes.push(hole.ring);
   }
-  const simp = (r: number[]) => (tolerance > 0 ? simplifyFlat(r, tolerance, true) : r);
-  return outers.sort((p, q) => q.area - p.area).map((o) => [simp(o.ring), ...o.holes.map(simp)]);
+  const simp = (ring: number[]) => (tolerance > 0 ? simplifyFlat(ring, tolerance, true) : ring);
+  return outers
+    .sort((first, second) => second.area - first.area)
+    .map((outer) => [simp(outer.ring), ...outer.holes.map(simp)]);
 }

@@ -10,10 +10,10 @@ const live = new WeakMap<Annotix, { graphics: Graphics; raf: number }>();
  * so it follows pans and zooms for free, then faded out. At most `max` labels, largest first.
  */
 export function flashClass(engine: Annotix, classId: string, color: number, max = 3000): void {
-  const prev = live.get(engine);
-  if (prev) {
-    cancelAnimationFrame(prev.raf);
-    prev.graphics.destroy();
+  const previous = live.get(engine);
+  if (previous) {
+    cancelAnimationFrame(previous.raf);
+    previous.graphics.destroy();
   }
   const hits = engine
     .query(engine.getVisibleBounds())
@@ -31,7 +31,7 @@ export function flashClass(engine: Annotix, classId: string, color: number, max 
   const trace = () => {
     for (const annotation of hits) {
       const rings = shapeToRings(annotation.shape);
-      if (rings) for (const r of rings) graphics.poly(r, true);
+      if (rings) for (const ring of rings) graphics.poly(ring, true);
       else if (isShapeType(annotation.shape, 'polyline'))
         graphics.poly(annotation.shape.points.slice(), false);
       else {
@@ -49,9 +49,9 @@ export function flashClass(engine: Annotix, classId: string, color: number, max 
   const t0 = performance.now();
   const entry = { graphics, raf: 0 };
   const tick = () => {
-    const t = (performance.now() - t0) / 1000;
+    const elapsed = (performance.now() - t0) / 1000;
     // Hold, then fade: fully visible for 0.4 s, gone at 1 s.
-    graphics.alpha = t < 0.4 ? 1 : Math.max(0, 1 - (t - 0.4) / 0.6);
+    graphics.alpha = elapsed < 0.4 ? 1 : Math.max(0, 1 - (elapsed - 0.4) / 0.6);
     engine.requestRender();
     if (graphics.alpha > 0) entry.raf = requestAnimationFrame(tick);
     else {

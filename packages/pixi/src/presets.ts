@@ -81,13 +81,15 @@ export function compareStyle(options: CompareStyleOptions): StyleFunction {
     if (show === 'truth') return { ...style, visible: false };
     const score = options.score?.(annotation);
     if (score !== undefined && score < minScore) return { ...style, visible: false };
-    const p = typeof over === 'function' ? over(annotation, state, style) : { ...style, ...over };
-    if (!options.fadeByScore || score === undefined || state.selected || state.hovered) return p;
+    const patch =
+      typeof over === 'function' ? over(annotation, state, style) : { ...style, ...over };
+    if (!options.fadeByScore || score === undefined || state.selected || state.hovered)
+      return patch;
     const k = Math.max(0.2, Math.min(1, score));
     return {
-      ...p,
-      strokeAlpha: (p.strokeAlpha ?? 1) * k,
-      fillAlpha: (p.fillAlpha ?? 0.2) * k,
+      ...patch,
+      strokeAlpha: (patch.strokeAlpha ?? 1) * k,
+      fillAlpha: (patch.fillAlpha ?? 0.2) * k,
     };
   };
 }

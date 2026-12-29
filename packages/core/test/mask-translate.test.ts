@@ -48,15 +48,16 @@ describe('MaskData.translate', () => {
 describe('readRegion / writeRegion', () => {
   it('round-trips a region across tiles, clipped to the image', () => {
     const mask = new MaskData({ width: 100, height: 80 }, { tileSize: 32 });
-    const w = 50;
-    const h = 40;
-    const data = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[y * w + x] = (x + y) % 3 ? 255 : 0;
+    const width = 50;
+    const height = 40;
+    const data = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) data[y * width + x] = (x + y) % 3 ? 255 : 0;
     const recorder = mask.record();
-    mask.writeRegion({ x: 20, y: 10, width: w, height: h }, data);
+    mask.writeRegion({ x: 20, y: 10, width: width, height: height }, data);
     expect(mask.getValue(21, 10)).toBe(255);
     expect(mask.getValue(20, 10)).toBe(0);
-    expect(mask.readRegion({ x: 20, y: 10, width: w, height: h })).toEqual(data);
+    expect(mask.readRegion({ x: 20, y: 10, width: width, height: height })).toEqual(data);
     // Partly outside: the outside reads as 0.
     const edge = mask.readRegion({ x: 90, y: 70, width: 20, height: 20 });
     expect(edge[19 * 20 + 19]).toBe(0);

@@ -4,23 +4,23 @@
  */
 export function floodFill(
   rgba: Uint8ClampedArray,
-  w: number,
-  h: number,
+  width: number,
+  height: number,
   x0: number,
   y0: number,
   tolerance: number,
 ): Uint8Array {
-  const out = new Uint8Array(w * h);
-  const s = (y0 * w + x0) * 4;
-  const r0 = rgba[s] ?? 0;
-  const g0 = rgba[s + 1] ?? 0;
-  const b0 = rgba[s + 2] ?? 0;
+  const out = new Uint8Array(width * height);
+  const start = (y0 * width + x0) * 4;
+  const r0 = rgba[start] ?? 0;
+  const g0 = rgba[start + 1] ?? 0;
+  const b0 = rgba[start + 2] ?? 0;
   const near = (i: number) => {
-    const p = i * 4;
+    const pixel = i * 4;
     return (
-      Math.abs((rgba[p] ?? 0) - r0) <= tolerance &&
-      Math.abs((rgba[p + 1] ?? 0) - g0) <= tolerance &&
-      Math.abs((rgba[p + 2] ?? 0) - b0) <= tolerance
+      Math.abs((rgba[pixel] ?? 0) - r0) <= tolerance &&
+      Math.abs((rgba[pixel + 1] ?? 0) - g0) <= tolerance &&
+      Math.abs((rgba[pixel + 2] ?? 0) - b0) <= tolerance
     );
   };
   const stack: number[] = [x0, y0];
@@ -28,7 +28,7 @@ export function floodFill(
     const y = stack.pop();
     let x = stack.pop();
     if (x === undefined || y === undefined) break;
-    let i = y * w + x;
+    let i = y * width + x;
     if (out[i]) continue;
     // Walk left to the start of the span, then fill rightwards, queueing rows above and below.
     while (x > 0 && !out[i - 1] && near(i - 1)) {
@@ -37,17 +37,17 @@ export function floodFill(
     }
     let up = false;
     let down = false;
-    while (x < w && !out[i] && near(i)) {
+    while (x < width && !out[i] && near(i)) {
       out[i] = 1;
       if (y > 0) {
-        const n = near(i - w) && !out[i - w];
-        if (n && !up) stack.push(x, y - 1);
-        up = n;
+        const fits = near(i - width) && !out[i - width];
+        if (fits && !up) stack.push(x, y - 1);
+        up = fits;
       }
-      if (y < h - 1) {
-        const n = near(i + w) && !out[i + w];
-        if (n && !down) stack.push(x, y + 1);
-        down = n;
+      if (y < height - 1) {
+        const fits = near(i + width) && !out[i + width];
+        if (fits && !down) stack.push(x, y + 1);
+        down = fits;
       }
       x++;
       i++;

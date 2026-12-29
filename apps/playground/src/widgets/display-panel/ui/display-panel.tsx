@@ -21,13 +21,12 @@ const s = {
   }),
 };
 
-export function DisplayPanel({
-  display: d,
-  onDisplay,
-}: {
+export interface DisplayPanelProps {
   display: DisplayOptions;
   onDisplay: (patch: Partial<DisplayOptions>) => void;
-}) {
+}
+
+export function DisplayPanel({ display, onDisplay }: DisplayPanelProps) {
   return (
     <Section title="Label display">
       <Slider
@@ -35,38 +34,41 @@ export function DisplayPanel({
         min={0}
         max={0.8}
         step={0.01}
-        value={d.fillAlpha}
-        format={(v) => `${Math.round(v * 100)}%`}
+        value={display.fillAlpha}
+        format={(value) => `${Math.round(value * 100)}%`}
         onValueChange={(fillAlpha) => onDisplay({ fillAlpha })}
       />
-      <Switch checked={d.showMasks} onCheckedChange={(showMasks) => onDisplay({ showMasks })}>
+      <Switch checked={display.showMasks} onCheckedChange={(showMasks) => onDisplay({ showMasks })}>
         Show masks
       </Switch>
-      <Switch checked={d.showTags} onCheckedChange={(showTags) => onDisplay({ showTags })}>
+      <Switch checked={display.showTags} onCheckedChange={(showTags) => onDisplay({ showTags })}>
         Info tags (PixiJS decorator)
       </Switch>
-      {d.showTags && (
+      {display.showTags && (
         <div className={s.sub}>
           <ToggleGroup
             label="Info tag look"
             size="sm"
-            value={d.tagLook}
+            value={display.tagLook}
             onValueChange={(tagLook) => onDisplay({ tagLook })}
             items={[
               ['badge', 'Badge'],
               ['outline', 'Outlined text'],
             ]}
           />
-          <Switch checked={d.declutter} onCheckedChange={(declutter) => onDisplay({ declutter })}>
+          <Switch
+            checked={display.declutter}
+            onCheckedChange={(declutter) => onDisplay({ declutter })}
+          >
             Hide overlapping tags
           </Switch>
         </div>
       )}
-      <Switch checked={d.showCard} onCheckedChange={(showCard) => onDisplay({ showCard })}>
+      <Switch checked={display.showCard} onCheckedChange={(showCard) => onDisplay({ showCard })}>
         Selection card (HTML decorator)
       </Switch>
       <Switch
-        checked={d.showImageLabel}
+        checked={display.showImageLabel}
         onCheckedChange={(showImageLabel) => onDisplay({ showImageLabel })}
       >
         Label fixed to the image (HTML, scales with zoom)

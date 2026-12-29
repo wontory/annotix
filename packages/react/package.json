@@ -1,7 +1,7 @@
 {
   "name": "@annotix/react",
   "version": "0.1.0",
-  "description": "React bindings for annotix.",
+  "description": "React bindings for Annotix.",
   "keywords": [
     "annotation",
     "annotix",

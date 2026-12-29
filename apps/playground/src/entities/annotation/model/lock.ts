@@ -1,10 +1,10 @@
 import type { Annotix } from '@annotix/pixi';
 
 /**
- * Locking is just a state flag the app checks before editing: annotix draws and selects
+ * Locking is just a state flag the app checks before editing: Annotix draws and selects
  * locked labels like any other, and `@annotix/edit` stays off them via `editable`.
  */
-export const isLocked = (engine: Annotix, id: string) => !!engine.getState(id).locked;
+export const isLocked = (engine: Annotix, id: string) => engine.getState(id).locked === true;
 
 /** The ids that may be edited. */
 export const unlocked = (engine: Annotix, ids: readonly string[]) =>

@@ -7,18 +7,15 @@ import type { CocoFile } from '@/features/coco-io';
 import type { History } from '@/shared/lib';
 import { Button, ButtonGrid, Hint, Section } from '@/shared/ui';
 
-/** COCO JSON round trip (see coco.ts): the format lives in the app, annotix just draws. */
-export function DataPanel({
-  engine,
-  history,
-  masks,
-  fileName,
-}: {
+export interface DataPanelProps {
   engine: Annotix;
   history: History | undefined;
   masks: Map<string, MaskData>;
   fileName: string;
-}) {
+}
+
+/** COCO JSON round trip (see coco.ts): the format lives in the app, Annotix just draws. */
+export function DataPanel({ engine, history, masks, fileName }: DataPanelProps) {
   const [note, setNote] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const save = () => {
@@ -46,8 +43,8 @@ export function DataPanel({
           (result.skipped ? ` · ${result.skipped} skipped (compressed RLE etc.)` : '') +
           ' · Ctrl+Z to undo',
       );
-    } catch (e) {
-      setNote(`Import failed: ${e instanceof Error ? e.message : String(e)}`);
+    } catch (error) {
+      setNote(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
   return (

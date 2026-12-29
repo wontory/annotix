@@ -22,7 +22,7 @@ describe('convexHull / minAreaRect', () => {
     expect(shape?.rotation).toBeCloseTo(0, 9);
     expect(
       [shape?.x, shape?.y, shape?.width, shape?.height].map(
-        (v) => Math.round((v ?? 0) * 1e6) / 1e6,
+        (value) => Math.round((value ?? 0) * 1e6) / 1e6,
       ),
     ).toEqual([0, 0, 10, 4]);
   });

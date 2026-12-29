@@ -6,7 +6,7 @@ import { useAnnotix } from '@annotix/react';
 import { Graphics } from 'pixi.js';
 import { useEffect, useRef } from 'react';
 
-import { css, cx } from '#styled-system/css/index.js';
+import { css } from '#styled-system/css/index.js';
 
 import { classColor, unlocked } from '@/entities/annotation';
 import { focusOwnsKey } from '@/shared/lib';
@@ -59,7 +59,7 @@ let nextId = 1;
 const newId = () => `user-${Date.now().toString(36)}-${nextId++}`;
 
 /**
- * Example tools built only on annotix's public API: pointer events in image px,
+ * Example tools built only on Annotix's public API: pointer events in image px,
  * hitTest, the overlay layer for drafts, and MaskData painting.
  */
 export function Tools({
@@ -108,27 +108,27 @@ export function Tools({
       let start: Point | undefined;
       let shape: BBoxShape | EllipseShape | undefined;
       const make = (from: Point, to: Point, square: boolean): BBoxShape | EllipseShape => {
-        let w = to[0] - from[0];
-        let h = to[1] - from[1];
+        let width = to[0] - from[0];
+        let height = to[1] - from[1];
         if (square) {
-          const s = Math.max(Math.abs(w), Math.abs(h));
-          w = Math.sign(w || 1) * s;
-          h = Math.sign(h || 1) * s;
+          const side = Math.max(Math.abs(width), Math.abs(height));
+          width = Math.sign(width || 1) * side;
+          height = Math.sign(height || 1) * side;
         }
         if (tool === 'bbox')
           return {
             type: 'bbox',
-            x: Math.min(from[0], from[0] + w),
-            y: Math.min(from[1], from[1] + h),
-            width: Math.abs(w),
-            height: Math.abs(h),
+            x: Math.min(from[0], from[0] + width),
+            y: Math.min(from[1], from[1] + height),
+            width: Math.abs(width),
+            height: Math.abs(height),
           };
         return {
           type: 'ellipse',
-          cx: from[0] + w / 2,
-          cy: from[1] + h / 2,
-          rx: Math.abs(w) / 2,
-          ry: Math.abs(h) / 2,
+          cx: from[0] + width / 2,
+          cy: from[1] + height / 2,
+          rx: Math.abs(width) / 2,
+          ry: Math.abs(height) / 2,
         };
       };
       on('pointerdown', (event) => {
@@ -291,13 +291,13 @@ export function Tools({
         redraw();
         if (!last || !mask) return;
         event.preventNavigation();
-        const r = radiusOf(event);
+        const radius = radiusOf(event);
         // Pens and fast mice report several positions per frame; follow all of them.
         for (const point of event.samples()) {
-          mask.paintStroke(last[0], last[1], point[0], point[1], r, value, {
-            continued: r === lastRadius,
+          mask.paintStroke(last[0], last[1], point[0], point[1], radius, value, {
+            continued: radius === lastRadius,
           });
-          lastRadius = r;
+          lastRadius = radius;
           last = point;
         }
       });
@@ -345,7 +345,7 @@ function setupMeasure(
   const graphics = new Graphics();
   engine.layers.screen.addChild(graphics);
   const label = document.createElement('div');
-  label.className = cx('measure-label', measureLabel);
+  label.className = measureLabel;
   label.hidden = true;
   engine.viewport.mountElement.appendChild(label);
   let start: Point | undefined;
@@ -377,9 +377,9 @@ function setupMeasure(
         .stroke({ color: 0xffe066, width: 1.5 });
     const dx = end[0] - start[0];
     const dy = end[1] - start[1];
-    const len = Math.hypot(dx, dy);
+    const length = Math.hypot(dx, dy);
     const deg = (Math.atan2(-dy, dx) * 180) / Math.PI; // counter-clockwise from +x, like a protractor
-    label.textContent = `${fmtLen(len)} · Δ${fmtLen(Math.abs(dx))} × ${fmtLen(Math.abs(dy))} · ${deg.toFixed(1)}°`;
+    label.textContent = `${formatLength(length)} · Δ${formatLength(Math.abs(dx))} × ${formatLength(Math.abs(dy))} · ${deg.toFixed(1)}°`;
     label.hidden = false;
     label.style.transform = `translate(${Math.round(bx + 12)}px, ${Math.round(by + 12)}px)`;
     engine.requestRender();
@@ -389,9 +389,9 @@ function setupMeasure(
     const dx = to[0] - from[0];
     const dy = to[1] - from[1];
     const step = Math.PI / 12;
-    const t = Math.round(Math.atan2(dy, dx) / step) * step;
-    const r = Math.hypot(dx, dy);
-    return [from[0] + Math.cos(t) * r, from[1] + Math.sin(t) * r];
+    const angle = Math.round(Math.atan2(dy, dx) / step) * step;
+    const length = Math.hypot(dx, dy);
+    return [from[0] + Math.cos(angle) * length, from[1] + Math.sin(angle) * length];
   };
   on('pointerdown', (event) => {
     if (event.original.button !== 0) return;
@@ -429,7 +429,7 @@ function setupMeasure(
   };
 }
 
-const fmtLen = (px: number) =>
+const formatLength = (px: number) =>
   px >= 10_000 ? `${(px / 1000).toFixed(1)}k px` : `${px.toFixed(px < 100 ? 1 : 0)} px`;
 
 function setupSelect(
@@ -474,8 +474,8 @@ function setupSelect(
     } else if (editor.targetId) editor.attach(undefined);
   };
   syncEditor();
-  const offState = engine.on('statechange', (c) => {
-    if (c.flags.includes('selected')) syncEditor();
+  const offState = engine.on('statechange', (change) => {
+    if (change.flags.includes('selected')) syncEditor();
   });
   const offChange = engine.on('change', syncEditor);
 
@@ -591,15 +591,15 @@ function setupSelect(
       ArrowUp: [0, -1],
       ArrowDown: [0, 1],
     };
-    const dir = arrows[event.key];
-    if (dir) {
+    const direction = arrows[event.key];
+    if (direction) {
       // One screen px per press (10 with Shift), whatever the zoom.
       event.preventDefault();
       // Masks move in whole pixels, so never less than one.
       const sel = engine.get(editor.targetId ?? '');
       const px = sel?.shape.type === 'mask' ? Math.max(1, engine.pixelSize) : engine.pixelSize;
       const step = px * (event.shiftKey ? 10 : 1);
-      editor.nudge(dir[0] * step, dir[1] * step);
+      editor.nudge(direction[0] * step, direction[1] * step);
       return;
     }
     if (event.key !== 'Delete' && event.key !== 'Backspace') return;
