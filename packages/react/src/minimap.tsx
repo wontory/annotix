@@ -81,7 +81,7 @@ export function AnnotixMinimap({
     const dpr = Math.min(2, globalThis.devicePixelRatio ?? 1);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
     const draw = () => {
       const canvasWidth = canvas.width;
