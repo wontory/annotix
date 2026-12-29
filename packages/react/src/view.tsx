@@ -1,10 +1,11 @@
 import type { Annotation, ViewportAdapter } from '@annotix/core';
 import { createAnnotix } from '@annotix/pixi';
 import type { Annotix, AnnotixOptions, StyleFunction } from '@annotix/pixi';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { EngineContext } from './context';
+import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect';
 
 export interface AnnotixViewProps {
   /**
@@ -28,6 +29,7 @@ export interface AnnotixViewProps {
   children?: ReactNode;
 }
 
+/** Creates an engine in its own element and gives it to `children` through context. */
 export function AnnotixView({
   createViewport,
   options,
@@ -43,7 +45,7 @@ export function AnnotixView({
   const [engine, setEngine] = useState<Annotix>();
   const latest = useRef({ createViewport, options, onReady, onError });
   // Latest props for the async setup, without restarting it on every render.
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     latest.current = { createViewport, options, onReady, onError };
   });
 

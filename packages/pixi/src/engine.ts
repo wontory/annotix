@@ -1205,6 +1205,7 @@ export class Annotix {
   }
 }
 
+/** Creates the renderer on top of a viewport. Call `destroy()` when done. */
 export async function createAnnotix(options: AnnotixOptions): Promise<Annotix> {
   const app = new Application();
   const size = options.viewport.getSize();

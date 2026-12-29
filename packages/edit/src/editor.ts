@@ -520,6 +520,7 @@ function drawBuiltinHandle(
   }
 }
 
+/** Adds transform handles to an engine. Call `destroy()` when done. */
 export function createEditor(engine: Annotix, options?: EditorOptions): Editor {
   return new Editor(engine, options);
 }

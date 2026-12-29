@@ -1,6 +1,6 @@
 # @annotix/core
 
-Framework-free core of Annotix: types, geometry, spatial index, tiled masks.
+Framework-agnostic core of Annotix: types, geometry, spatial index, tiled masks.
 
 Part of [Annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
 

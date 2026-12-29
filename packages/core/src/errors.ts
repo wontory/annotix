@@ -16,6 +16,7 @@ export class AnnotixError extends Error {
   }
 }
 
+/** Whether an error comes from Annotix, optionally with a given code. */
 export function isAnnotixError(error: unknown, code?: AnnotixErrorCode): error is AnnotixError {
   return error instanceof AnnotixError && (code === undefined || error.code === code);
 }

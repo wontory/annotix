@@ -1,8 +1,9 @@
 import { AnnotixError } from '@annotix/core';
 import type { Annotix, AnnotixEvents } from '@annotix/pixi';
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import { EngineContext } from './context';
+import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect';
 
 /** The engine of the closest `<AnnotixView>`. Only available to its children. */
 export function useAnnotix(): Annotix {
@@ -19,13 +20,48 @@ export function useAnnotixEvent<K extends keyof AnnotixEvents>(
   handler: (event: AnnotixEvents[K]) => void,
 ): void {
   const latest = useRef(handler);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     latest.current = handler;
   });
   useEffect(() => {
     if (!engine) return;
     return engine.on(type, (event) => latest.current(event));
   }, [engine, type]);
+}
+
+/** The ids carrying a flag as an external store; the array changes only when the ids do. */
+function createFlagStore(engine: Annotix | undefined, flag: string) {
+  let ids: readonly string[] = [];
+  let stale = true;
+  return {
+    getSnapshot: (): readonly string[] => {
+      if (!engine || !stale) return ids;
+      stale = false;
+      const next = engine.getIdsWithState(flag);
+      if (ids.length !== next.length || ids.some((id, i) => id !== next[i])) ids = next;
+      return ids;
+    },
+    subscribe: (listener: () => void): (() => void) => {
+      if (!engine) return () => {};
+      const update = () => {
+        stale = true;
+        listener();
+      };
+      // The flag may have changed between the render and this subscription.
+      stale = true;
+      const offState = engine.on('statechange', (change) => {
+        if (change.flags.includes(flag)) update();
+      });
+      // Removing a selected annotation drops it from the selection too.
+      const offChange = engine.on('change', (change) => {
+        if (change.type === 'remove' || change.type === 'reset') update();
+      });
+      return () => {
+        offState();
+        offChange();
+      };
+    },
+  };
 }
 
 /**
@@ -36,28 +72,6 @@ export function useAnnotixSelection(
   engine: Annotix | undefined,
   flag = 'selected',
 ): readonly string[] {
-  const [ids, setIds] = useState<readonly string[]>(() => engine?.getIdsWithState(flag) ?? []);
-  useEffect(() => {
-    if (!engine) return;
-    const sync = () =>
-      setIds((previous) => {
-        const next = engine.getIdsWithState(flag);
-        return previous.length === next.length && previous.every((id, i) => id === next[i])
-          ? previous
-          : next;
-      });
-    sync();
-    const offState = engine.on('statechange', (change) => {
-      if (change.flags.includes(flag)) sync();
-    });
-    // Removing a selected annotation drops it from the selection too.
-    const offChange = engine.on('change', (change) => {
-      if (change.type === 'remove' || change.type === 'reset') sync();
-    });
-    return () => {
-      offState();
-      offChange();
-    };
-  }, [engine, flag]);
-  return ids;
+  const store = useMemo(() => createFlagStore(engine, flag), [engine, flag]);
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 }
