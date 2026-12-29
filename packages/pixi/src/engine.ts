@@ -79,9 +79,9 @@ export interface AnnotixPointerEvent {
    * high-rate mice report several per frame; use them for smooth strokes. Otherwise `[image]`.
    */
   samples(): readonly Point[];
-  /** Stop the viewer from panning/zooming for this event (e.g. while your tool draws). */
+  /** Stops the viewer from panning/zooming for this event (e.g. while your tool draws). */
   preventNavigation(): void;
-  /** Don't pass this event to lower-priority listeners (e.g. an editor handle took the click). */
+  /** Do not pass this event to lower-priority listeners (e.g. an editor handle took the click). */
   stopPropagation(): void;
 }
 
@@ -324,7 +324,7 @@ export class Annotix {
   // ---------- events ----------
 
   /**
-   * Subscribe to an event. Listeners with a higher `priority` run first and can call
+   * Subscribes to an event. Listeners with a higher `priority` run first and can call
    * `event.stopPropagation()` on pointer events (editors use this to claim handle drags).
    */
   on<K extends keyof AnnotixEvents>(
@@ -368,7 +368,7 @@ export class Annotix {
     );
   }
 
-  /** Replace annotations by id. Cheap to call every pointermove while dragging. */
+  /** Replaces annotations by id. Cheap to call every pointermove while dragging. */
   update(annotations: Annotation | readonly Annotation[]): void {
     for (const annotation of isList(annotations) ? annotations : [annotations]) {
       const previous = this.annotations.get(annotation.id);
@@ -409,7 +409,7 @@ export class Annotix {
   }
 
   /**
-   * Put annotations above (or below) everything else by giving them a new `zIndex`.
+   * Puts annotations above (or below) everything else by giving them a new `zIndex`.
    * Returns the changes so you can record them for undo.
    */
   bringToFront(ids: readonly string[]): { before: Annotation; after: Annotation }[] {
@@ -460,8 +460,8 @@ export class Annotix {
   }
 
   /**
-   * Visit every annotation with its image-space bounds, in insertion order, without copying.
-   * The cheapest way to count, filter or export 100K+ labels. Don't add or remove inside `visit`.
+   * Visits every annotation with its image-space bounds, in insertion order, without copying.
+   * The cheapest way to count, filter or export 100K+ labels. Do not add or remove inside `visit`.
    */
   forEach(visit: (annotation: Annotation, bounds: Rect) => void): void {
     this.annotations.forEach(visit);
@@ -571,7 +571,7 @@ export class Annotix {
       if (!bounds) continue;
       out.push({ annotation, area: bounds.width * bounds.height });
     }
-    // On top first (zIndex), then the smallest: it is the one you can't click any other way.
+    // On top first (zIndex), then the smallest: it is the one you cannot click any other way.
     out.sort(
       (first, second) =>
         (second.annotation.zIndex ?? 0) - (first.annotation.zIndex ?? 0) ||
@@ -605,7 +605,7 @@ export class Annotix {
   // ---------- decorations ----------
 
   /**
-   * Attach your own PixiJS objects or DOM elements to annotations (labels, badges, scores,
+   * Attaches your own PixiJS objects or DOM elements to annotations (labels, badges, scores,
    * icons, buttons...). Annotix only creates them for visible annotations, caps how many
    * exist, budgets creation per frame and recycles them.
    */
@@ -635,7 +635,7 @@ export class Annotix {
 
   // ---------- masks ----------
 
-  /** Render a mask you own. Paint into `mask` and the view updates the changed tiles only. */
+  /** Renders a mask you own. Paint into `mask` and the view updates the changed tiles only. */
   addMask(id: string, mask: MaskData, style: MaskStyle): MaskHandle {
     this.maskSubs.get(id)?.();
     this.maskLayer.add(id, mask, style);
@@ -814,7 +814,7 @@ export class Annotix {
 
   // ---------- navigation ----------
 
-  /** Move the view so `rect` (image px) fills it. Needs a viewport that implements `fitBounds`. */
+  /** Moves the view so `rect` (image px) fills it. Needs a viewport that implements `fitBounds`. */
   fitBounds(rect: Rect, options: { padding?: number; immediately?: boolean } = {}): void {
     const pad = options.padding ?? 0;
     this.viewport.fitBounds?.(
@@ -846,7 +846,7 @@ export class Annotix {
   }
 
   /**
-   * Pan (never zoom) just enough to bring the annotations' bounds on screen, if they aren't.
+   * Pans (never zooms) just enough to bring the annotations' bounds on screen, if they are not.
    * Handy for keyboard navigation between labels. `margin` is in screen px. Default 40.
    */
   reveal(
@@ -894,7 +894,7 @@ export class Annotix {
     this.panTo(this.screenToImage([this.size.width / 2 + dx, this.size.height / 2 + dy]), options);
   }
 
-  /** Bring annotations into view. `padding` is a fraction of their size. Default 0.25. */
+  /** Brings annotations into view. `padding` is a fraction of their size. Default 0.25. */
   focus(
     ids: string | readonly string[],
     options: { padding?: number; immediately?: boolean } = {},
@@ -968,7 +968,7 @@ export class Annotix {
       ctx.drawImage(captured.source, 0, 0, out.width, out.height);
       ctx.filter = 'none';
     }
-    // Hide what was not asked for, render, and copy right away (the WebGL buffer is only
+    // Hide what was not asked for, render and copy right away (the WebGL buffer is only
     // guaranteed until this task ends).
     const imageLayer = this.layers.image;
     const hidden: Container[] = [];
@@ -996,7 +996,7 @@ export class Annotix {
     return out;
   }
 
-  /** Render synchronously. Viewports call this in the same frame the image is drawn. */
+  /** Renders synchronously. Viewports call this in the same frame the image is drawn. */
   renderNow(): void {
     if (this.destroyed) return;
     const t0 = performance.now();

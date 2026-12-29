@@ -82,8 +82,8 @@ export class SpatialIndex {
       }
       list.push(entry);
     }
-    lists.forEach((list, index) => {
-      if (list) this.tier(index).fixed = buildStatic(list.filter((entry) => entry.slot !== -2));
+    lists.forEach((list, i) => {
+      if (list) this.tier(i).fixed = buildStatic(list.filter((entry) => entry.slot !== -2));
     });
   }
 

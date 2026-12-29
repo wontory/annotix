@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { downsampleTile, MaskData } from '../src';
-import { random } from './helpers';
+import { createRandom } from './helpers';
 
 const tileOf = (mask: MaskData, tx: number, ty: number): Uint8Array => {
   const tile = mask.readTile(tx, ty);
@@ -35,17 +35,17 @@ describe('MaskData.tileThumb', () => {
 
   it('stays exact through many partial edits', () => {
     const mask = new MaskData({ width: 700, height: 500 }, { tileSize: 256 });
-    const next = random(7);
+    const random = createRandom(7);
     for (let i = 0; i < 80; i++) {
-      const x = next() * 700;
-      const y = next() * 500;
+      const x = random() * 700;
+      const y = random() * 500;
       mask.paintStroke(
         x,
         y,
-        x + next() * 80,
-        y + next() * 80,
-        2 + next() * 40,
-        next() < 0.2 ? 0 : 255,
+        x + random() * 80,
+        y + random() * 80,
+        2 + random() * 40,
+        random() < 0.2 ? 0 : 255,
       );
       if (i % 5 === 0) mask.forEachTileKey((tx, ty) => mask.tileThumb(tx, ty));
     }
@@ -60,10 +60,10 @@ describe('downsampleTile', () => {
   it('max-pools any values, at every factor and row range', () => {
     const tileSize = 64;
     const tile = new Uint8Array(tileSize * tileSize);
-    const next = random(3);
+    const random = createRandom(3);
     for (let i = 0; i < tile.length; i++) {
-      const kind = next();
-      tile[i] = kind < 0.6 ? 0 : kind < 0.8 ? 255 : Math.floor(next() * 256);
+      const kind = random();
+      tile[i] = kind < 0.6 ? 0 : kind < 0.8 ? 255 : Math.floor(random() * 256);
     }
     for (const factor of [1, 2, 4, 8, 16, 64]) {
       const size = tileSize / factor;

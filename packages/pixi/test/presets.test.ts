@@ -12,7 +12,7 @@ const box = (id: string, classId: string, data?: unknown): Annotation => ({
 });
 
 describe('presets', () => {
-  it('classStyle colors, hides and highlights', () => {
+  it('colors, hides and highlights classes', () => {
     const styleFor = classStyle({ colors: { cat: 0xff0000 }, hidden: ['dog'] });
     expect(styleFor(box('a', 'cat'), {})).toMatchObject({
       stroke: 0xff0000,
@@ -24,10 +24,10 @@ describe('presets', () => {
     expect(selected.stroke).toBe(0xffffff);
     expect(selected.strokeWidth).toBe(2.5);
     // Unknown classes still get a color.
-    expect(styleFor(box('c', 'bird'), {}).stroke).not.toBeUndefined();
+    expect(styleFor(box('c', 'bird'), {}).stroke).toBeDefined();
   });
 
-  it('compareStyle dashes predictions and applies the threshold', () => {
+  it('dashes predictions and applies the threshold', () => {
     const scores = new Map<string, number>();
     const prediction = (id: string, score: number) => {
       scores.set(id, score);
@@ -56,7 +56,7 @@ describe('presets', () => {
     expect(onlyPredictions(prediction('p', 0.8), {}).visible ?? true).toBe(true);
   });
 
-  it('ghostStyle fades and dashes flagged annotations only', () => {
+  it('fades and dashes flagged annotations only', () => {
     const styleFor = ghostStyle(classStyle(), { alpha: 0.5 });
     expect(resolveStyle(styleFor(box('a', 'cat'), {})).dash).toBeNull();
     const style = resolveStyle(styleFor(box('a', 'cat'), { ghost: true }));

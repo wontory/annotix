@@ -282,13 +282,13 @@ export class MaskLayer {
     this.onDirty();
   }
 
-  /** Bring a mask to the top of the mask stack. */
+  /** Brings a mask to the top of the mask stack. */
   raise(id: string): void {
     const maskView = this.views.get(id);
     if (maskView) this.container.addChild(maskView.container);
   }
 
-  /** Send a mask to the bottom of the mask stack. */
+  /** Sends a mask to the bottom of the mask stack. */
   lower(id: string): void {
     const maskView = this.views.get(id);
     if (maskView) this.container.addChildAt(maskView.container, 0);

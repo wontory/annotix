@@ -13,7 +13,7 @@ import { ColorMatrixFilter, Container, Sprite, Texture } from 'pixi.js';
 export interface ImageViewportOptions {
   /** A positioned element to render into. Its size is the view size. */
   element: HTMLElement;
-  /** URL, Blob, or an already decoded image. */
+  /** URL, Blob or an already decoded image. */
   source: string | Blob | ImageBitmap | HTMLImageElement | HTMLCanvasElement;
   /** Min zoom relative to "fit". Default 0.5. */
   minZoom?: number;
@@ -169,7 +169,7 @@ export async function createImageViewport(options: ImageViewportOptions): Promis
       imageFilter && !isIdentityFilter(imageFilter) ? imageFilterMatrix(imageFilter) : null;
     if (!matrix) imageContainer.filters = [];
     else {
-      // Gamma isn't a linear op; the color matrix covers the rest (GPU, no pixel copies).
+      // Gamma is not a linear op; the color matrix covers the rest (GPU, no pixel copies).
       const pixiFilter = new ColorMatrixFilter();
       if (isColorMatrix(matrix)) pixiFilter.matrix = matrix;
       imageContainer.filters = [pixiFilter];

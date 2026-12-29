@@ -27,7 +27,7 @@ export interface DecoratorContext {
 }
 
 /**
- * Attach anything to annotations: PixiJS objects (`kind: 'pixi'`) or DOM elements (`kind: 'html'`).
+ * Attaches anything to annotations: PixiJS objects (`kind: 'pixi'`) or DOM elements (`kind: 'html'`).
  * You decide what it looks like; Annotix decides when it exists:
  * only for visible annotations that pass `minScreenSize`/`filter`, at most `maxCount` at once,
  * created within a per-frame budget and recycled through a pool.
@@ -80,7 +80,7 @@ export interface DecoratorSpec<V> {
   withState?: string;
   /** Extra condition, e.g. only selected ones. Called during selection, keep it cheap. */
   filter?: (annotation: Annotation, state: AnnotationState, ctx: DecoratorContext) => boolean;
-  /** Build the view. */
+  /** Builds the view. */
   create(annotation: Annotation, state: AnnotationState, ctx: DecoratorContext): V;
   /**
    * Refresh a view after its annotation or state changed, or to reuse a pooled view

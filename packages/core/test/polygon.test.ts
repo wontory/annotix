@@ -11,7 +11,7 @@ import {
   resolvePolygon,
   ringSelfIntersects,
 } from '../src';
-import { random } from './helpers';
+import { createRandom } from './helpers';
 
 const pentagram = (cx: number, cy: number, radius: number) => {
   const points: number[] = [];
@@ -64,18 +64,18 @@ describe('fill rule', () => {
           if (!(i === 0 && j === count - 1) && cross(ring, i, j)) return true;
       return false;
     };
-    const next = random(7);
+    const random = createRandom(7);
     let crossing = 0;
     for (let k = 0; k < 600; k++) {
       // Both code paths: up to 128 vertices pairwise, above that the sweep.
-      const count = 4 + Math.floor(next() * (k % 2 ? 40 : 300));
+      const count = 4 + Math.floor(random() * (k % 2 ? 40 : 300));
       const ring: number[] = [];
       const wobble = k % 3 === 0 ? 1 : 0.3;
       for (let i = 0; i < count; i++) {
         const angle = (i / count) * Math.PI * 2;
-        const distance = 100 * (1 - wobble / 2 + next() * wobble);
+        const distance = 100 * (1 - wobble / 2 + random() * wobble);
         ring.push(
-          Math.round(Math.cos(angle) * distance + (k % 5 === 0 ? next() * 80 : 0)),
+          Math.round(Math.cos(angle) * distance + (k % 5 === 0 ? random() * 80 : 0)),
           Math.round(Math.sin(angle) * distance),
         );
       }

@@ -109,13 +109,13 @@ describe('AnnotixView', () => {
 });
 
 describe('hooks', () => {
-  it('useAnnotix throws outside a view', () => {
+  it('throws from useAnnotix outside a view', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => renderHook(() => useAnnotix())).toThrow('inside <AnnotixView>');
     quiet.mockRestore();
   });
 
-  it('useAnnotixEvent calls the latest handler and unsubscribes', () => {
+  it('calls the latest event handler and unsubscribes', () => {
     const first = vi.fn<() => void>();
     const second = vi.fn<() => void>();
     const hook = renderHook(({ handler }) => useAnnotixEvent(engine, 'viewchange', handler), {
@@ -130,7 +130,7 @@ describe('hooks', () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 
-  it('useAnnotixSelection follows the selected ids', () => {
+  it('follows the selected ids', () => {
     const { result } = renderHook(() => useAnnotixSelection(engine));
     expect(result.current).toEqual([]);
     act(() => engine.select(['a']));

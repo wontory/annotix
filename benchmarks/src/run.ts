@@ -16,7 +16,7 @@ import type { Annotation, Rect } from '@annotix/core';
 import { buildDot, builtinShapes, MeshBuilder, packColor, resolveStyle } from '@annotix/pixi';
 import type { DrawContext, ShapeRenderer } from '@annotix/pixi';
 
-import { blob, IMAGE, makeAnnotations, random } from './data';
+import { blob, createRandom, IMAGE, makeAnnotations } from './data';
 import { allResults, measure, record, toMarkdown } from './harness';
 
 const quick = process.argv.includes('--quick');
@@ -48,10 +48,10 @@ function indexBenchmarks(count: number): void {
 
   const index = new SpatialIndex();
   index.load(items);
-  const nextRandom = random(7);
+  const random = createRandom(7);
   const at = (size: number): Rect => ({
-    x: nextRandom() * (IMAGE.width - size),
-    y: nextRandom() * (IMAGE.height - size),
+    x: random() * (IMAGE.width - size),
+    y: random() * (IMAGE.height - size),
     width: size,
     height: size,
   });
@@ -220,9 +220,9 @@ function maskBenchmarks(): void {
   );
 
   fresh();
-  const next = random(5);
+  const random = createRandom(5);
   for (let i = 0; i < 1000; i++)
-    mask.paintPolygon([blob(next() * IMAGE.width, next() * IMAGE.height, 200, 40, next)]);
+    mask.paintPolygon([blob(random() * IMAGE.width, random() * IMAGE.height, 200, 40, random)]);
   mask.compact(-1);
   const cells = mask.memory();
   record(
@@ -251,7 +251,7 @@ function maskBenchmarks(): void {
   });
 
   const outline = new MaskData(IMAGE);
-  outline.paintPolygon([blob(10_000, 10_000, 1000, 60, random(9))]);
+  outline.paintPolygon([blob(10_000, 10_000, 1000, 60, createRandom(9))]);
   measure(group, 'mask of 2,000 px to polygons', () => maskToPolygons(outline));
 }
 
@@ -260,9 +260,11 @@ function maskBenchmarks(): void {
 function geometryBenchmarks(): void {
   const group = 'Polygon tools';
   for (const points of [100, 10_000]) {
-    const ring = blob(5000, 5000, 4000, points, random(3));
+    const ring = blob(5000, 5000, 4000, points, createRandom(3));
     const name = `${points.toLocaleString('en-US')} points`;
-    measure(group, `simplify, ${name}`, () => simplifyFlat(ring, 1));
+    // A run on 100 points takes microseconds, so it needs many before V8 has optimized it.
+    const warmup = points < 1000 ? 3000 : 2;
+    measure(group, `simplify, ${name}`, () => simplifyFlat(ring, 1), { warmup });
     measure(group, `smallest rotated box, ${name}`, () => minAreaRect(ring));
   }
   const bow = [0, 0, 1000, 1000, 1000, 0, 0, 1000];

@@ -6,7 +6,7 @@ import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 
 export interface AnnotixMinimapProps {
   engine: Annotix | undefined;
-  /** What to draw under the labels: an image element, a canvas, or a URL. Optional. */
+  /** What to draw under the labels: an image element, a canvas or a URL. Optional. */
   thumbnail?: CanvasImageSource | string;
   /**
    * Color of a label's dot as `0xRRGGBB`, or `undefined` to leave it out (hidden classes).

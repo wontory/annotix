@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MaskData } from '../src';
-import { random } from './helpers';
+import { createRandom } from './helpers';
 
 const brute = (mask: MaskData) => {
   let count = 0;
@@ -99,14 +99,21 @@ describe('bounds after strokes', () => {
 describe('area while painting', () => {
   it('stays exact when kept up to date stroke by stroke', () => {
     const mask = new MaskData({ width: 2500, height: 2000 }, { tileSize: 64 });
-    const next = random(3);
+    const random = createRandom(3);
     for (let i = 0; i < 60; i++) {
       mask.area(); // cached, so the next stroke updates it instead of recounting
-      const radius = 10 + next() * 350;
-      const value = next() < 0.25 ? 0 : next() < 0.5 ? 255 : 128;
-      if (next() < 0.3) mask.paintCircle(next() * 2500, next() * 2000, radius, value);
+      const radius = 10 + random() * 350;
+      const value = random() < 0.25 ? 0 : random() < 0.5 ? 255 : 128;
+      if (random() < 0.3) mask.paintCircle(random() * 2500, random() * 2000, radius, value);
       else
-        mask.paintStroke(next() * 2500, next() * 2000, next() * 2500, next() * 2000, radius, value);
+        mask.paintStroke(
+          random() * 2500,
+          random() * 2000,
+          random() * 2500,
+          random() * 2000,
+          radius,
+          value,
+        );
       expect(mask.area()).toBe(brute(mask));
     }
   });
@@ -125,14 +132,14 @@ describe('continued strokes', () => {
       const continued = new MaskData(size, { tileSize: 128 });
       full.paintCircle(1300, 1000, 500, 77); // something underneath
       continued.paintCircle(1300, 1000, 500, 77);
-      const nextRandom = random(11);
-      let last: [number, number] = [-50 + nextRandom() * 400, nextRandom() * 2400];
+      const random = createRandom(11);
+      let last: [number, number] = [-50 + random() * 400, random() * 2400];
       full.paintCircle(last[0], last[1], radius, value);
       continued.paintCircle(last[0], last[1], radius, value);
       for (let i = 0; i < 80; i++) {
         const next: [number, number] = [
-          last[0] + (nextRandom() - 0.3) * radius * 0.6 + 12,
-          last[1] + (nextRandom() - 0.5) * radius * 0.6,
+          last[0] + (random() - 0.3) * radius * 0.6 + 12,
+          last[1] + (random() - 0.5) * radius * 0.6,
         ];
         full.paintStroke(last[0], last[1], next[0], next[1], radius, value);
         continued.paintStroke(last[0], last[1], next[0], next[1], radius, value, {

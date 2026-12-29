@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { rleDecode, rleEncode, rleValueAt } from '../src';
-import { random } from './helpers';
+import { createRandom } from './helpers';
 
 describe('rle', () => {
   it('round-trips and supports random access', () => {
@@ -18,12 +18,12 @@ describe('rle', () => {
 
   it('round-trips runs of every length, aligned or not', () => {
     const buffer = new Uint8Array(5000);
-    const next = random(11);
+    const random = createRandom(11);
     let i = 0;
     while (i < buffer.length) {
-      const length = 1 + Math.floor(next() * 37);
-      const kind = next() * 3;
-      buffer.fill(kind < 1 ? 0 : kind < 2 ? 255 : Math.floor(next() * 256), i, i + length);
+      const length = 1 + Math.floor(random() * 37);
+      const kind = random() * 3;
+      buffer.fill(kind < 1 ? 0 : kind < 2 ? 255 : Math.floor(random() * 256), i, i + length);
       i += length;
     }
     for (const offset of [0, 1, 2, 3]) {

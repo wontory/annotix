@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SpatialIndex } from '../src';
 import type { Rect } from '../src';
-import { random } from './helpers';
+import { createRandom } from './helpers';
 
 describe('SpatialIndex size tiers', () => {
   it('filters by minimum size and keeps everything findable', () => {
@@ -12,7 +12,7 @@ describe('SpatialIndex size tiers', () => {
       bounds: { x: i * 2000, y: 0, width: size, height: size / 2 },
     }));
     index.load(items);
-    const all = { x: -1, y: -1, width: 1e6, height: 1e6 };
+    const all = { x: -1, y: -1, width: 1_000_000, height: 1_000_000 };
     expect(index.search(all).sort()).toEqual(items.map((i) => i.id).sort());
     expect(index.search(all, 4).sort()).toEqual(['s4', 's7', 's8', 's100', 's1000'].sort());
     expect(index.search(all, 8).sort()).toEqual(['s8', 's100', 's1000'].sort());
@@ -29,10 +29,10 @@ describe('SpatialIndex size tiers', () => {
 
 describe('SpatialIndex static + dynamic', () => {
   it('matches brute force through loads, moves, deletes and compactions', () => {
-    const next = random(5);
+    const random = createRandom(5);
     const box = () => {
-      const width = next() < 0.1 ? next() * 5000 : next() * 50;
-      return { x: next() * 10000, y: next() * 10000, width, height: next() * width };
+      const width = random() < 0.1 ? random() * 5000 : random() * 50;
+      return { x: random() * 10_000, y: random() * 10_000, width, height: random() * width };
     };
     const truth = new Map<string, Rect>();
     const index = new SpatialIndex();
@@ -42,12 +42,12 @@ describe('SpatialIndex static + dynamic', () => {
     const check = () => {
       for (let round = 0; round < 20; round++) {
         const area = {
-          x: next() * 10000,
-          y: next() * 10000,
-          width: next() * 3000,
-          height: next() * 3000,
+          x: random() * 10_000,
+          y: random() * 10_000,
+          width: random() * 3000,
+          height: random() * 3000,
         };
-        const min = next() < 0.5 ? 0 : next() * 200;
+        const min = random() < 0.5 ? 0 : random() * 200;
         const want = [...truth]
           .filter(
             ([, bounds]) =>
@@ -67,8 +67,8 @@ describe('SpatialIndex static + dynamic', () => {
     for (let round = 0; round < 4; round++) {
       // Moves and deletes enough to force static rebuilds.
       for (let i = 0; i < 1200; i++) {
-        const id = `a${Math.floor(next() * 3000)}`;
-        if (next() < 0.5) {
+        const id = `a${Math.floor(random() * 3000)}`;
+        if (random() < 0.5) {
           index.delete(id);
           truth.delete(id);
         } else {

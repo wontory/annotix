@@ -27,7 +27,7 @@ function destroyParts(parts: Part[]): void {
 
 /**
  * A chunk's cell in its level. Small integers (a V8 Smi, no string building or hashing) for
- * the usual case; a string for zIndex bands and cells beyond ±16384.
+ * the usual case; a string for zIndex bands and cells beyond ±16,384.
  */
 type ChunkKey = number | string;
 const CELL_RANGE = 16_384;
@@ -81,7 +81,7 @@ interface Chunk {
   dirty: boolean;
   built: Built | null;
   building: Build | null;
-  /** Finished zoom rebuild waiting for the rest of the view, so chunks don't pop in one by one. */
+  /** Finished zoom rebuild waiting for the rest of the view, so chunks do not pop in one by one. */
   ready: Built | null;
   lastUsed: number;
   shown: boolean;
@@ -314,7 +314,7 @@ export class AnnotationLayer {
 
   /**
    * Updating an annotation moves it into its own Graphics for a short while,
-   * so repeated updates (dragging) don't rebuild a chunk every frame.
+   * so repeated updates (dragging) do not rebuild a chunk every frame.
    */
   update(annotation: Annotation): void {
     const record = this.records.get(annotation.id);
@@ -482,7 +482,7 @@ export class AnnotationLayer {
       }
     }
 
-    // 2. Pick the level (with hysteresis so it doesn't flip at a boundary).
+    // 2. Pick the level (with hysteresis so it does not flip at a boundary).
     const ideal = Math.log2(
       (this.options.targetChunkPx ?? 1024) / (this.options.chunkSize * view.scale),
     );

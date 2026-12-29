@@ -118,7 +118,7 @@ export async function createOsdViewport(
       applyImageFilter(viewer, filter, svgRef);
     },
     captureImage() {
-      // OSD draws (also with its WebGL drawer) into a 2D output canvas we can copy.
+      // OSD draws (also with its WebGL drawer) into a 2D output canvas that can be copied.
       const canvas = viewer.drawer.canvas;
       if (!(canvas instanceof HTMLCanvasElement)) return undefined;
       const filter = canvas.style.filter;
@@ -172,7 +172,7 @@ function applyImageFilter(
 
 export interface NavigatorLayerOptions {
   /**
-   * Paint on the navigator (minimap). `transform` maps image px to navigator CSS px; the context is
+   * Paints on the navigator (minimap). `transform` maps image px to navigator CSS px; the context is
    * already scaled for the device pixel ratio and cleared. Keep it cheap: draw dots or
    * bounds, not full shapes, and call `redraw()` when your data changes (debounce edits).
    */

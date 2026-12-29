@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { downsampleTile, MaskData } from '../src';
 
 describe('MaskData', () => {
-  it('only allocates touched tiles on a huge image', () => {
+  it('allocates only touched tiles on a huge image', () => {
     const mask = new MaskData({ width: 200_000, height: 200_000 });
     mask.paintCircle(100_000, 100_000, 10);
     expect(mask.tileCount).toBe(1);

@@ -49,7 +49,7 @@ describe('MeshBuilder', () => {
     if (!arrays) throw new Error('The mesh is empty.');
     const positions = [...arrays.positions];
     const offsets = [...arrays.offsets];
-    expect(arrays.indices.length).toBe(12);
+    expect(arrays.indices).toHaveLength(12);
     expect(positions.slice(0, 8)).toEqual([0, 0, 100, 0, 100, 0, 0, 0]);
     expect(offsets.slice(0, 8)).toEqual([-64, 64, 64, 64, 64, -64, -64, -64]);
     expect(positions.slice(8)).toEqual([46, 46, 54, 46, 54, 54, 46, 54]);

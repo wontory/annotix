@@ -1,6 +1,6 @@
 # @annotix/core
 
-Framework-agnostic core of Annotix: types, geometry, spatial index, tiled masks.
+Framework-agnostic core of Annotix: types, geometry, spatial index and tiled masks.
 
 Part of [Annotix](https://github.com/wontory/annotix): fast annotation rendering for gigapixel and ordinary images (boxes, ellipses, polygons, polylines, keypoints and pixel masks) on PixiJS and OpenSeadragon.
 
@@ -23,7 +23,7 @@ maskToPolygons(mask); // [outer, ...holes][]
 ```
 
 - Shape math: `shapeArea`, `shapeLength`, `shapeBounds`, `translateShape`, `clipShapeToRect`, `minAreaRect`, and `polygonUnion`, `polygonDifference`, `polygonIntersection`.
-- Masks: `MaskData` paints strokes, circles and polygons, reads and writes regions, and records patches for undo. `bitmapToPolygons` traces any bitmap, such as model output.
+- Masks: `MaskData` paints strokes, circles and polygons, reads and writes regions and records patches for undo. `bitmapToPolygons` traces any bitmap, such as model output.
 - `SpatialIndex` finds annotations by area, and stays fast with hundreds of thousands of them.
 - `ViewportAdapter` is the interface to implement for another image viewer.
 

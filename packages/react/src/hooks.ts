@@ -13,7 +13,7 @@ export function useAnnotix(): Annotix {
   return engine;
 }
 
-/** Subscribe to an engine event; the handler may change every render. */
+/** Subscribes to an engine event; the handler may change every render. */
 export function useAnnotixEvent<K extends keyof AnnotixEvents>(
   engine: Annotix | undefined,
   type: K,

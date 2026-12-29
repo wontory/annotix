@@ -602,7 +602,7 @@ export class MaskData {
   }
 
   /**
-   * Compresses decompressed tiles not used for `idleMs` (default 2000). The renderer calls
+   * Compresses decompressed tiles not used for `idleMs`. Default 2000. The renderer calls
    * this periodically; call it yourself after big programmatic edits if you like.
    * `budgetMs` stops early (after at least one tile) so a frame is not held up; returns
    * whether idle tiles are left.

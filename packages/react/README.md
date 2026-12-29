@@ -9,11 +9,12 @@ pnpm add @annotix/core @annotix/pixi @annotix/osd @annotix/react pixi.js opensea
 ```
 
 ```tsx
+import type { Annotation } from '@annotix/core';
 import { createOsdViewport } from '@annotix/osd';
 import { AnnotixView, useAnnotix, useAnnotixEvent } from '@annotix/react';
 import OpenSeadragon from 'openseadragon';
 
-function Viewer({ annotations }) {
+function Viewer({ annotations }: { annotations: readonly Annotation[] }) {
   return (
     <AnnotixView
       createViewport={(element) =>

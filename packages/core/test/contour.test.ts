@@ -47,7 +47,7 @@ describe('maskToPolygons', () => {
     const exact = maskToPolygons(mask, { simplify: 0 })[0]?.[0] ?? [];
     const simple = maskToPolygons(mask)[0]?.[0] ?? [];
     expect(simple.length).toBeLessThan(exact.length / 3);
-    expect(Math.abs(polygonArea([simple]) - Math.PI * 100 * 100) / (Math.PI * 1e4)).toBeLessThan(
+    expect(Math.abs(polygonArea([simple]) - Math.PI * 100 * 100) / (Math.PI * 10_000)).toBeLessThan(
       0.01,
     );
     const half = maskToPolygons(mask, { region: { x: 0, y: 0, width: 150, height: 300 } });

@@ -25,7 +25,7 @@ export function keepInside(
     if (!isBuiltinShape(shape) || shapeInsideRect(shape, box)) return next;
     const bounds = shapeBounds(shape);
     if (!bounds) return next;
-    // Already outside before this step: don't trap it, only refuse to make it worse.
+    // Already outside before this step: do not trap it, only refuse to make it worse.
     if (!shapeInsideRect(previous.shape, box)) {
       const previousBounds = shapeBounds(previous.shape);
       return previousBounds && overflow(bounds, box) <= overflow(previousBounds, box) + 1e-9

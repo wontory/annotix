@@ -54,7 +54,7 @@ export interface ShapeRenderer<S = unknown> {
   bounds(shape: S): Rect;
   /** `tolerance` is in image px. */
   hitTest(shape: S, x: number, y: number, tolerance: number): boolean;
-  /** Draw into `graphics` in image px. Don't call `graphics.clear()`: other shapes share it. */
+  /** Draws into `graphics` in image px. Do not call `graphics.clear()`: other shapes share it. */
   draw(graphics: Graphics, shape: S, style: ResolvedStyle, ctx: DrawContext): void;
   /** Rough vertex count, used to budget rebuild work per frame. Default 8. */
   cost?(shape: S): number;
@@ -116,7 +116,7 @@ function buildTiny(out: MeshBuilder, bounds: Rect, style: ResolvedStyle, ctx: Dr
   buildDot(out, bounds, color, ctx.pixel);
 }
 
-/** Fill and outline a closed outline (convex fill when `convex`). */
+/** Fills and outlines a closed outline (convex fill when `convex`). */
 function buildClosed(
   out: MeshBuilder,
   points: readonly number[],

@@ -50,7 +50,7 @@ export interface EditRule<S extends Shape = any> {
   drag(shape: S, input: DragInput): S;
   /** Body drag. Omit to make the shape immovable. */
   translate?(shape: S, dx: number, dy: number): S;
-  /** Delete a handle (Alt+click or double-click), e.g. a vertex. Return undefined to refuse. */
+  /** Deletes a handle (Alt+click or double-click), e.g. a vertex. Returns undefined to refuse. */
   remove?(shape: S, handle: EditHandle): S | undefined;
   /** Outline drawn while editing (image px, closed). Default none. */
   frame?(shape: S): Point[];

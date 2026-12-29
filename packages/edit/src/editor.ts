@@ -50,7 +50,7 @@ export interface EditorOptions {
   editable?: (annotation: Annotation, state: AnnotationState) => boolean;
   /** Drag the body to move the shape. Default true. */
   move?: boolean;
-  /** Snap dragged image coordinates (e.g. to whole pixels, a grid, or other shapes). */
+  /** Snap dragged image coordinates (e.g. to whole pixels, a grid or other shapes). */
   snap?: (point: Point, ctx: { annotation: Annotation; handle?: EditHandle }) => Point;
   /**
    * Veto or adjust an edit before it is applied (return undefined to reject this step).
@@ -61,7 +61,7 @@ export interface EditorOptions {
     previous: Annotation,
     ctx: ConstrainContext,
   ) => Annotation | undefined;
-  /** Called on start, every move, and end. Push `before`/`after` from `'end'` to your undo stack. */
+  /** Called on start, every move and end. Push `before`/`after` from `'end'` to your undo stack. */
   onChange?: (change: EditChange) => void;
   /** Listener priority on the engine; above your tools so handle drags win. Default 100. */
   priority?: number;
@@ -160,7 +160,7 @@ export class Editor {
     this.redraw();
   }
 
-  /** Start dragging the body from a pointerdown you handled yourself (select-and-drag in one go). */
+  /** Starts dragging the body from a pointerdown you handled yourself (select-and-drag in one go). */
   startMove(event: AnnotixPointerEvent): void {
     const annotation = this.target ? this.engine.get(this.target) : undefined;
     if (!annotation || this.options.move === false || !this.rule(annotation)?.translate) return;
@@ -169,7 +169,7 @@ export class Editor {
   }
 
   /**
-   * Move the target by image px (keyboard nudging). Reported as one finished edit, so
+   * Moves the target by image px (keyboard nudging). Reported as one finished edit, so
    * each call is one undo step; batch repeats yourself if you prefer.
    */
   nudge(dx: number, dy: number): void {

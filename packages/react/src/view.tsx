@@ -9,7 +9,7 @@ import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect';
 
 export interface AnnotixViewProps {
   /**
-   * Build the viewport inside the given element. Called once per mount.
+   * Builds the viewport inside the given element. Called once per mount.
    * e.g. `(element) => createImageViewport({ element, source: url })`.
    */
   createViewport: (element: HTMLDivElement) => ViewportAdapter | Promise<ViewportAdapter>;
