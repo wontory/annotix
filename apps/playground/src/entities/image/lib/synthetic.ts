@@ -1,4 +1,6 @@
-import { context2d } from '@/shared/lib';
+import type OpenSeadragon from 'openseadragon';
+
+import { context2d, createRandom } from '@/shared/lib';
 
 /**
  * A procedurally drawn gigapixel "slide" so the demo needs no image server.
@@ -9,6 +11,18 @@ export interface SyntheticSlide {
   height: number;
   tileSize: number;
   maxLevel: number;
+}
+
+/** The part of OpenSeadragon's image job that a painted tile needs. */
+interface TileJob {
+  src: string;
+  finish(data: unknown, request: null, type: string): void;
+}
+
+export interface SyntheticTileSource extends OpenSeadragon.TileSourceOptions {
+  getTileUrl: (level: number, x: number, y: number) => string;
+  downloadTileStart: (job: TileJob) => void;
+  downloadTileAbort: () => void;
 }
 
 export function syntheticSlide(width: number, height: number, tileSize = 256): SyntheticSlide {
@@ -33,12 +47,12 @@ function grain(x: number, y: number, imgPerPx: number): number {
   if (imgPerPx > cell) return 0.5;
   const gx = Math.floor(x / cell);
   const gy = Math.floor(y / cell);
-  let hash = (gx * 374761393 + gy * 668265263) | 0;
-  hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
-  return ((hash ^ (hash >>> 16)) >>> 0) / 4294967295;
+  let hash = (gx * 374_761_393 + gy * 668_265_263) | 0;
+  hash = Math.imul(hash ^ (hash >>> 13), 1_274_126_177);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 4_294_967_295;
 }
 
-export function osdTileSource(slide: SyntheticSlide) {
+export function osdTileSource(slide: SyntheticSlide): SyntheticTileSource {
   return {
     width: slide.width,
     height: slide.height,
@@ -46,11 +60,8 @@ export function osdTileSource(slide: SyntheticSlide) {
     tileOverlap: 0,
     minLevel: 0,
     maxLevel: slide.maxLevel,
-    getTileUrl: (level: number, x: number, y: number) => `synthetic:${level}/${x}/${y}`,
-    downloadTileStart(job: {
-      src: string;
-      finish(data: unknown, request: null, type: string): void;
-    }) {
+    getTileUrl: (level, x, y) => `synthetic:${level}/${x}/${y}`,
+    downloadTileStart(job) {
       const [level = 0, x = 0, y = 0] = job.src.slice('synthetic:'.length).split('/').map(Number);
       job.finish(drawTile(slide, level, x, y), null, 'context2d');
     },
@@ -95,28 +106,28 @@ function drawTile(
   const cw = Math.ceil(tileWidth / step);
   const ch = Math.ceil(tileHeight / step);
   const small = smallCanvas(cw, ch);
-  const img = small.ctx.createImageData(cw, ch);
-  const px8 = img.data;
+  const imageData = small.ctx.createImageData(cw, ch);
+  const pixels = imageData.data;
   for (let j = 0, i = 0; j < ch; j++) {
     for (let k = 0; k < cw; k++, i += 4) {
       const ix = ox + (k + 0.5) * step * imgPerPx;
       const iy = oy + (j + 0.5) * step * imgPerPx;
       // Smooth field plus fine "cell" grain anchored to image coords, so it stays put across levels.
       const density = field(ix, iy, step * imgPerPx) + (grain(ix, iy, imgPerPx) - 0.5) * 0.18;
-      px8[i] = 235 - density * 60;
-      px8[i + 1] = 210 - density * 110;
-      px8[i + 2] = 230 - density * 40;
-      px8[i + 3] = 255;
+      pixels[i] = 235 - density * 60;
+      pixels[i + 1] = 210 - density * 110;
+      pixels[i + 2] = 230 - density * 40;
+      pixels[i + 3] = 255;
     }
   }
-  small.ctx.putImageData(img, 0, 0);
+  small.ctx.putImageData(imageData, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(small.canvas, 0, 0, cw, ch, 0, 0, cw * step, ch * step);
 
   // Grid every 1000 / 10 000 image px with labels, to verify the overlay stays aligned.
   for (const [spacing, color, width] of [
     [1000, 'rgba(60,30,80,0.25)', 1],
-    [10000, 'rgba(60,30,80,0.6)', 2],
+    [10_000, 'rgba(60,30,80,0.6)', 2],
   ] as const) {
     const screenSpacing = spacing * levelScale;
     if (screenSpacing < 24) continue;
@@ -174,20 +185,16 @@ export function syntheticPhoto(width: number, height: number): HTMLCanvasElement
   canvas.width = width;
   canvas.height = height;
   const ctx = context2d(canvas);
-  const grad = ctx.createLinearGradient(0, 0, width, height);
-  grad.addColorStop(0, '#1d3b53');
-  grad.addColorStop(1, '#5b7f6a');
-  ctx.fillStyle = grad;
+  const gradient = ctx.createLinearGradient(0, 0, width, height);
+  gradient.addColorStop(0, '#1d3b53');
+  gradient.addColorStop(1, '#5b7f6a');
+  ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, width, height);
-  let seed = 7;
-  const rnd = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
+  const random = createRandom(7);
   for (let i = 0; i < 300; i++) {
-    ctx.fillStyle = `hsla(${rnd() * 360}, 40%, ${30 + rnd() * 40}%, 0.5)`;
+    ctx.fillStyle = `hsla(${random() * 360}, 40%, ${30 + random() * 40}%, 0.5)`;
     ctx.beginPath();
-    ctx.arc(rnd() * width, rnd() * height, 20 + rnd() * 200, 0, Math.PI * 2);
+    ctx.arc(random() * width, random() * height, 20 + random() * 200, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.strokeStyle = 'rgba(255,255,255,0.15)';

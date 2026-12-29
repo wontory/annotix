@@ -4,6 +4,6 @@ export function context2d(
   settings?: CanvasRenderingContext2DSettings,
 ): CanvasRenderingContext2D {
   const ctx = canvas.getContext('2d', settings);
-  if (!ctx) throw new Error('No 2D canvas context available');
+  if (!ctx) throw new Error('No 2D canvas context available.');
   return ctx;
 }

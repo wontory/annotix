@@ -5,9 +5,9 @@ import { Graphics } from 'pixi.js';
 const live = new WeakMap<Annotix, { graphics: Graphics; raf: number }>();
 
 /**
- * Briefly outline every on-screen label of a class (after picking it with a number key), so
- * you see what you're about to label next to. Drawn once into the overlay layer in image px,
- * so it follows pans and zooms for free, then faded out. At most `max` labels, largest first.
+ * Briefly outlines every on-screen label of a class (after picking it with a number key), to show
+ * what the next label will sit beside. Drawn once into the overlay layer in image px, so it
+ * follows pans and zooms for free, then faded out. At most `max` labels, largest first.
  */
 export function flashClass(engine: Annotix, classId: string, color: number, max = 3000): void {
   const previous = live.get(engine);
@@ -18,7 +18,7 @@ export function flashClass(engine: Annotix, classId: string, color: number, max 
   const hits = engine
     .query(engine.getVisibleBounds())
     .filter((annotation) => annotation.classId === classId && engine.isVisible(annotation.id));
-  if (!hits.length) return;
+  if (hits.length === 0) return;
   if (hits.length > max) {
     const area = (id: string) => {
       const bounds = engine.getBounds(id);

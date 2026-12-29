@@ -28,7 +28,7 @@ export function DataPanel({ engine, history, masks, fileName }: DataPanelProps) 
     element.click();
     setTimeout(() => URL.revokeObjectURL(element.href), 1000);
     setNote(
-      `Exported ${file.annotations.length.toLocaleString()} (${(blob.size / 1024 / 1024).toFixed(1)}MB, ${Math.round(performance.now() - t0)}ms)` +
+      `Exported ${file.annotations.length.toLocaleString()} (${(blob.size / 1024 / 1024).toFixed(1)} MB, ${Math.round(performance.now() - t0)} ms)` +
         (extras
           ? ` · ${extras.toLocaleString()} rotated boxes, ellipses and polylines also kept as is in attributes`
           : ''),

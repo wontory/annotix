@@ -81,15 +81,15 @@ export function SelectionSummary({ engine, history, masks }: SelectionSummaryPro
   }
   const group = (fn: () => void) => (history ? history.group(fn) : fn());
   const free = unlocked(engine, ids);
-  const relabel = (cls: string) =>
+  const relabel = (classId: string) =>
     group(() => {
       for (const id of free) {
         const before = engine.get(id);
-        if (!before || before.classId === cls) continue;
-        const after: Annotation = { ...before, classId: cls };
+        if (!before || before.classId === classId) continue;
+        const after: Annotation = { ...before, classId };
         engine.update(after);
         if (isShapeType(after.shape, 'mask'))
-          engine.setMaskStyle(after.shape.maskId, { color: classColor(cls) });
+          engine.setMaskStyle(after.shape.maskId, { color: classColor(classId) });
         history?.push({ kind: 'change', before, after });
       }
     });
@@ -113,7 +113,7 @@ export function SelectionSummary({ engine, history, masks }: SelectionSummaryPro
   const combine = (op: 'union' | 'subtract' | 'intersect') =>
     group(() => {
       const [base, ...rest] = solids;
-      if (!base || !rest.length) return;
+      if (!base || rest.length === 0) return;
       const rings = (annotation: Annotation) => shapeToRings(annotation.shape) ?? [];
       let out: number[][][];
       if (op === 'union') out = polygonUnion(...solids.map(rings));
@@ -124,11 +124,11 @@ export function SelectionSummary({ engine, history, masks }: SelectionSummaryPro
           out = out.flatMap((polygon) => polygonIntersection(polygon, rings(annotation)));
       }
       const stamp = Date.now().toString(36);
-      const made: Annotation[] = out.map((poly, i) => ({
+      const made: Annotation[] = out.map((polygon, i) => ({
         id: `${op}-${stamp}-${i}`,
         classId: base.classId,
         zIndex: base.zIndex,
-        shape: { type: 'polygon', rings: poly },
+        shape: { type: 'polygon', rings: polygon },
       }));
       for (const annotation of solids) {
         engine.remove(annotation.id);
@@ -146,7 +146,9 @@ export function SelectionSummary({ engine, history, masks }: SelectionSummaryPro
       title={`${ids.length.toLocaleString()} selected`}
       action={
         free.length < ids.length && (
-          <Badge tone="warning">{(ids.length - free.length).toLocaleString()} locked</Badge>
+          <Badge size="xs" tone="warning">
+            {(ids.length - free.length).toLocaleString()} locked
+          </Badge>
         )
       }
     >
@@ -202,7 +204,7 @@ export function SelectionSummary({ engine, history, masks }: SelectionSummaryPro
         <Button onClick={() => toggleLock(engine, ids)}>
           {ids.every((id) => isLocked(engine, id)) ? 'Unlock all' : 'Lock all'} <Kbd>L</Kbd>
         </Button>
-        <Button tone="danger" onClick={remove} disabled={!free.length}>
+        <Button tone="danger" onClick={remove} disabled={free.length === 0}>
           Delete all <Kbd>Del</Kbd>
         </Button>
       </ButtonGrid>

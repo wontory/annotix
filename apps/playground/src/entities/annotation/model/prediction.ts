@@ -10,7 +10,10 @@ export interface PredictionData {
 const isPredictionData = (data: unknown): data is PredictionData =>
   typeof data === 'object' && data !== null && 'prediction' in data && data.prediction === true;
 
-export const isPrediction = (annotation: Annotation): boolean => isPredictionData(annotation.data);
+export function isPrediction(annotation: Annotation): boolean {
+  return isPredictionData(annotation.data);
+}
 
-export const predictionScore = (annotation: Annotation): number | undefined =>
-  isPredictionData(annotation.data) ? annotation.data.score : undefined;
+export function predictionScore(annotation: Annotation): number | undefined {
+  return isPredictionData(annotation.data) ? annotation.data.score : undefined;
+}

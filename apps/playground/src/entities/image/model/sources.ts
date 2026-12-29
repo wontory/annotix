@@ -64,7 +64,8 @@ export const SOURCES: Record<Source, SourceInfo> = {
   },
 };
 
-export const isSource = (value: string | null): value is Source =>
-  value !== null && value in SOURCES;
+export function isSource(value: string | null): value is Source {
+  return value !== null && value in SOURCES;
+}
 
 export const SOURCE_IDS = Object.keys(SOURCES).filter(isSource);

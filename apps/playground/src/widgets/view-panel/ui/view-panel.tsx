@@ -14,6 +14,7 @@ export interface ViewPanelProps {
   onNavLabels: (on: boolean) => void;
 }
 
+/** Moves and turns the view, sets up the minimap and saves the view as an image. */
 export function ViewPanel({
   engine,
   viewer,

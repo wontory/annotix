@@ -49,8 +49,12 @@ export function Section({ title, action, children, className }: SectionProps) {
   );
 }
 
+export interface SectionsProps {
+  children: ReactNode;
+}
+
 /** Sections of one side panel tab, divided by rules. Empty children leave no rule behind. */
-export function Sections({ children }: { children: ReactNode }) {
+export function Sections({ children }: SectionsProps) {
   return Children.toArray(children).map((child, i) => (
     <Fragment key={isValidElement(child) ? child.key : i}>
       {i > 0 && <Separator />}
@@ -59,12 +63,21 @@ export function Sections({ children }: { children: ReactNode }) {
   ));
 }
 
+export interface HintProps {
+  children: ReactNode;
+}
+
 /** Secondary text under a control. */
-export function Hint({ children }: { children: ReactNode }) {
+export function Hint({ children }: HintProps) {
   return <p className={s.hint}>{children}</p>;
 }
 
+export interface ButtonGridProps {
+  columns?: 2 | 3;
+  children: ReactNode;
+}
+
 /** Buttons in equal columns. */
-export function ButtonGrid({ columns = 2, children }: { columns?: 2 | 3; children: ReactNode }) {
+export function ButtonGrid({ columns = 2, children }: ButtonGridProps) {
   return <div className={columns === 3 ? s.grid3 : s.grid}>{children}</div>;
 }

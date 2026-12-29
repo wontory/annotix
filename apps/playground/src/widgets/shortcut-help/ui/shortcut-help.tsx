@@ -7,7 +7,7 @@ const SHORTCUTS: [string, string][] = [
   ['B / E / P', 'Box · Ellipse · Polygon'],
   ['M / X', 'Brush · Eraser'],
   ['R / W', 'Ruler · Magic wand'],
-  ['1 ~ 4', 'Pick a class (also relabels the selection)'],
+  ['1–4', 'Pick a class (also relabels the selection)'],
   ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo'],
   ['Ctrl+C / Ctrl+V', 'Copy / paste the selection'],
   ['Delete', 'Delete the selection'],
@@ -40,7 +40,13 @@ const s = {
   footer: css({ display: 'flex', justifyContent: 'flex-end' }),
 };
 
-export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
+export interface ShortcutHelpProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+/** The dialog that lists every keyboard shortcut. */
+export function ShortcutHelp({ open, onClose }: ShortcutHelpProps) {
   return (
     <Dialog
       open={open}

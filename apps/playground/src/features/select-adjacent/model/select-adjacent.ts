@@ -1,8 +1,8 @@
 import type { Annotix } from '@annotix/pixi';
 
 /**
- * Tab / Shift+Tab: select the next / previous label on screen in reading order (top, then left),
- * wrapping around. One linear pass over what's in view, no sort, so it stays cheap when
+ * Selects the next or previous label on screen (Tab / Shift+Tab) in reading order (top, then left),
+ * wrapping around. One linear pass over the labels in view, no sort, so it stays cheap when
  * zoomed out over many thousands of labels. Pans (never zooms) to keep the pick on screen.
  */
 export function selectAdjacent(engine: Annotix, direction: 1 | -1): string | undefined {

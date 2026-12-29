@@ -208,7 +208,7 @@ const inlineClass = css({
   '& > [data-part=value-text]': {
     gridColumn: '3',
     gridRow: '1',
-    minWidth: '[5ch]',
+    minWidth: '[6ch]',
     textAlign: 'end',
   },
 });
@@ -220,7 +220,7 @@ export interface SliderProps {
   min?: number;
   max?: number;
   step?: number;
-  /** Text shown next to the label (defaults to the value). */
+  /** Text shown next to the label. Default the value. */
   format?: (value: number) => string;
   /** Double-clicking the slider resets it to this value. */
   resetTo?: number;
@@ -230,6 +230,7 @@ export interface SliderProps {
   className?: string;
 }
 
+/** Picks a number from a range by dragging or with the arrow keys. */
 export function Slider({
   label,
   value,

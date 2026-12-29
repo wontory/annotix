@@ -35,7 +35,7 @@ function radix(keys: Uint32Array, order: Uint32Array): Uint32Array {
 
 /**
  * Indices 0..n-1 ordered by key `a`, ties by key `b` (ascending, float32 precision).
- * A radix sort: about 4× faster than `sort` with a comparator at 300k rows.
+ * A radix sort: about 4× faster than `sort` with a comparator at 300K rows.
  */
 export function orderByKeys(a: ArrayLike<number>, b: ArrayLike<number>): Uint32Array {
   const length = a.length;

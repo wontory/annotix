@@ -25,7 +25,7 @@ const s = {
     bg: 'bg.overlay.default',
     boxShadow: 'overlay',
     color: 'fg.neutral.muted',
-    textStyle: 'body.m',
+    textStyle: 'body.s',
   }),
   mono: css({ textStyle: 'code', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
   // Wide enough for the largest coordinates, so the rest of the bar does not shift as the pointer moves.
@@ -73,7 +73,7 @@ export function StatusBar() {
     engine.fitBounds(rect);
   };
   return (
-    <div className={s.status} onPointerDown={(event) => event.stopPropagation()}>
+    <footer className={s.status} onPointerDown={(event) => event.stopPropagation()}>
       <span ref={position} className={cx(s.mono, s.position)}>
         —
       </span>
@@ -91,6 +91,6 @@ export function StatusBar() {
       <Button variant="ghost" onClick={oneToOne}>
         Actual size
       </Button>
-    </div>
+    </footer>
   );
 }

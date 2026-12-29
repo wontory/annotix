@@ -54,5 +54,6 @@ const cardRecipe = sva({
  * `overrides` into one class list, so an override replaces the card value instead of competing
  * with it.
  */
-export const cardClass = (overrides: SystemStyleObject = {}) =>
-  css(cardRecipe.raw().root, overrides);
+export function cardClass(overrides: SystemStyleObject = {}): string {
+  return css(cardRecipe.raw().root, overrides);
+}

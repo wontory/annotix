@@ -12,23 +12,23 @@ const cacheDir = join(root, '.cache');
 const outDir = join(root, 'public', 'landscape');
 const SOURCE =
   'https://upload.wikimedia.org/wikipedia/commons/f/fc/Pieter_Bruegel_the_Elder_-_The_Tower_of_Babel_%28Vienna%29_-_Google_Art_Project_-_edited.jpg';
-const src = join(cacheDir, 'tower-of-babel.jpg');
+const sourceFile = join(cacheDir, 'tower-of-babel.jpg');
 
 if (existsSync(join(outDir, 'babel.dzi'))) {
   console.log('already prepared:', outDir);
   process.exit(0);
 }
 mkdirSync(cacheDir, { recursive: true });
-if (!existsSync(src)) {
+if (!existsSync(sourceFile)) {
   console.log('downloading (~213 MB)…');
-  const res = await fetch(SOURCE, { headers: { 'User-Agent': 'annotix-playground/0.1' } });
-  if (!res.ok) throw new Error(`download failed: ${res.status}`);
-  writeFileSync(src, Buffer.from(await res.arrayBuffer()));
+  const response = await fetch(SOURCE, { headers: { 'User-Agent': 'annotix-playground/0.1' } });
+  if (!response.ok) throw new Error(`Download failed: ${response.status}.`);
+  writeFileSync(sourceFile, Buffer.from(await response.arrayBuffer()));
 }
 console.log('tiling…');
 mkdirSync(outDir, { recursive: true });
 const t0 = Date.now();
-const info = await sharp(src, { limitInputPixels: false })
+const info = await sharp(sourceFile, { limitInputPixels: false })
   .jpeg({ quality: 88, mozjpeg: true })
   .tile({ size: 510, overlap: 1, layout: 'dz' })
   .toFile(join(outDir, 'babel.dz'));

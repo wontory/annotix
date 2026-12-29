@@ -14,7 +14,7 @@ const ARROW_CONTROLS = '[role=slider], [role=radiogroup], input[type=radio], [ro
 
 /**
  * Whether the focused element should get this key rather than a global shortcut: anything
- * typed into a text field, arrows in sliders and radio groups, and everything inside a dialog.
+ * typed into a text field, arrows in sliders and radio groups and everything inside a dialog.
  * Toggles and switches keep focus after a click, so they deliberately do not block shortcuts.
  */
 export function focusOwnsKey(event: KeyboardEvent): boolean {

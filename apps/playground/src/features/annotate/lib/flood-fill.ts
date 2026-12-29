@@ -1,6 +1,6 @@
 /**
  * Scanline flood fill over RGBA pixels: 4-connected pixels whose every channel is within
- * `tol` of the seed color. Returns one byte per pixel (1 = in the region).
+ * `tolerance` of the seed color. Returns one byte per pixel (1 = in the region).
  */
 export function floodFill(
   rgba: Uint8ClampedArray,

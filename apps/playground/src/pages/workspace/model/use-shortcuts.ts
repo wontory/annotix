@@ -56,7 +56,7 @@ export function useShortcuts(
           );
         return;
       }
-      if (mod && key === 'v' && engine && clipboard.current.length) {
+      if (mod && key === 'v' && engine && clipboard.current.length > 0) {
         const distance = 20 * engine.pixelSize;
         const pasted = clipboard.current.map((annotation) => ({
           ...annotation,
@@ -90,7 +90,7 @@ export function useShortcuts(
         !event.ctrlKey &&
         !event.altKey &&
         (event.target === document.body ||
-          (event.target instanceof Element && event.target.closest('.stage')))
+          (event.target instanceof Element && event.target.closest('[data-stage]')))
       ) {
         event.preventDefault();
         selectAdjacent(engine, event.shiftKey ? -1 : 1);
@@ -108,8 +108,8 @@ export function useShortcuts(
       if (event.key === '[') actions.resizeBrush(-4);
       if (event.key === ']') actions.resizeBrush(4);
       const digit = Number(event.key);
-      const cls = digit >= 1 && digit <= CLASSES.length ? CLASSES[digit - 1]?.id : undefined;
-      if (cls) actions.pickClass(cls);
+      const classId = digit >= 1 && digit <= CLASSES.length ? CLASSES[digit - 1]?.id : undefined;
+      if (classId) actions.pickClass(classId);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

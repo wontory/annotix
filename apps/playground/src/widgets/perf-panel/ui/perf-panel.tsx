@@ -1,40 +1,10 @@
 import type { Annotix, AnnotixStats } from '@annotix/pixi';
 import { useAnnotixEvent } from '@annotix/react';
 import { useEffect, useRef, useState } from 'react';
-
-import { css } from '#styled-system/css/index.js';
+import type { ReactNode } from 'react';
 
 import { formatBytes } from '@/shared/lib';
-import { Hint, Section, Toggle } from '@/shared/ui';
-
-const s = {
-  grid: css({
-    display: 'grid',
-    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-    gap: 'padding.compact',
-  }),
-  table: css({
-    width: 'fill',
-    borderCollapse: 'collapse',
-    textStyle: 'body.m',
-    fontVariantNumeric: 'tabular-nums',
-    '& td': {
-      paddingBlock: 'padding.compact',
-      borderBlockEndWidth: 'divider',
-      borderBlockEndStyle: 'solid',
-      borderBlockEndColor: 'border.neutral.muted',
-      color: 'fg.neutral.muted',
-    },
-    // Values never wrap; long names wrap instead.
-    '& td:last-child': {
-      textAlign: 'end',
-      textStyle: 'code',
-      color: 'fg.neutral.default',
-      whiteSpace: 'nowrap',
-      paddingInlineStart: 'gap.related',
-    },
-  }),
-};
+import { ButtonGrid, Hint, Section, StatTable, Toggle } from '@/shared/ui';
 
 export interface PerfPanelProps {
   engine: Annotix | undefined;
@@ -49,12 +19,18 @@ export function PerfPanel({ engine, counts, count, onCount, loadMs }: PerfPanelP
   return (
     <>
       <Section title="Load test">
-        <fieldset className={s.grid} aria-label="Number of labels">
-          {counts.map((option) => (
-            <Toggle key={option} pressed={count === option} onPressedChange={() => onCount(option)}>
-              {option.toLocaleString()}
-            </Toggle>
-          ))}
+        <fieldset aria-label="Number of labels">
+          <ButtonGrid>
+            {counts.map((option) => (
+              <Toggle
+                key={option}
+                pressed={count === option}
+                onPressedChange={() => onCount(option)}
+              >
+                {option.toLocaleString()}
+              </Toggle>
+            ))}
+          </ButtonGrid>
         </fieldset>
         {loadMs !== undefined && <Hint>Loaded in {loadMs.toFixed(0)} ms</Hint>}
       </Section>
@@ -65,7 +41,12 @@ export function PerfPanel({ engine, counts, count, onCount, loadMs }: PerfPanelP
   );
 }
 
-function Stats({ engine }: { engine: Annotix | undefined }) {
+interface StatsProps {
+  engine: Annotix | undefined;
+}
+
+/** Live numbers of the renderer, refreshed four times a second. */
+function Stats({ engine }: StatsProps) {
   const [stats, setStats] = useState<AnnotixStats>();
   const [fps, setFps] = useState(0);
   const frames = useRef<number[]>([]);
@@ -100,77 +81,28 @@ function Stats({ engine }: { engine: Annotix | undefined }) {
     return () => clearInterval(id);
   }, []);
   if (!stats) return null;
-  return (
-    <table className={s.table}>
-      <tbody>
-        <tr>
-          <td>Rendered frames/s</td>
-          <td>{fps}</td>
-        </tr>
-        <tr>
-          <td>Frame time</td>
-          <td>{stats.frameMs.toFixed(2)} ms</td>
-        </tr>
-        <tr>
-          <td>└ Shapes / masks / overlays</td>
-          <td>
-            {stats.annotationsMs.toFixed(1)} / {stats.masksMs.toFixed(1)} /{' '}
-            {stats.decoratorsMs.toFixed(1)}
-          </td>
-        </tr>
-        <tr>
-          <td>└ GPU submit</td>
-          <td>{stats.renderMs.toFixed(2)} ms</td>
-        </tr>
-        <tr>
-          <td>Scale</td>
-          <td>{stats.scale < 0.01 ? stats.scale.toExponential(2) : stats.scale.toFixed(3)}</td>
-        </tr>
-        <tr>
-          <td>Labels</td>
-          <td>{stats.annotations.toLocaleString()}</td>
-        </tr>
-        <tr>
-          <td>Chunks (visible / all)</td>
-          <td>
-            {stats.visibleChunks} / {stats.chunks}
-          </td>
-        </tr>
-        <tr>
-          <td>LOD level</td>
-          <td>{stats.level}</td>
-        </tr>
-        <tr>
-          <td>Draw objects</td>
-          <td>{stats.drawObjects}</td>
-        </tr>
-        <tr>
-          <td>Pending rebuilds</td>
-          <td>{stats.pendingChunks}</td>
-        </tr>
-        <tr>
-          <td>Editing</td>
-          <td>{stats.active}</td>
-        </tr>
-        <tr>
-          <td>Mask tiles</td>
-          <td>{stats.maskTiles}</td>
-        </tr>
-        <tr>
-          <td>Mask memory (raw / compressed)</td>
-          <td>
-            {formatBytes(stats.maskRawBytes)} / {formatBytes(stats.maskCompressedBytes)}
-          </td>
-        </tr>
-        <tr>
-          <td>Masks under cursor</td>
-          <td>{under || '-'}</td>
-        </tr>
-        <tr>
-          <td>Decorations</td>
-          <td>{stats.decorations}</td>
-        </tr>
-      </tbody>
-    </table>
-  );
+  const rows: [string, ReactNode][] = [
+    ['Rendered frames/s', fps],
+    ['Frame time', `${stats.frameMs.toFixed(2)} ms`],
+    [
+      '└ Shapes / masks / overlays',
+      `${stats.annotationsMs.toFixed(1)} / ${stats.masksMs.toFixed(1)} / ${stats.decoratorsMs.toFixed(1)}`,
+    ],
+    ['└ GPU submit', `${stats.renderMs.toFixed(2)} ms`],
+    ['Scale', stats.scale < 0.01 ? stats.scale.toExponential(2) : stats.scale.toFixed(3)],
+    ['Labels', stats.annotations.toLocaleString()],
+    ['Chunks (visible / all)', `${stats.visibleChunks} / ${stats.chunks}`],
+    ['LOD level', stats.level],
+    ['Draw objects', stats.drawObjects],
+    ['Pending rebuilds', stats.pendingChunks],
+    ['Editing', stats.active],
+    ['Mask tiles', stats.maskTiles],
+    [
+      'Mask memory (raw / compressed)',
+      `${formatBytes(stats.maskRawBytes)} / ${formatBytes(stats.maskCompressedBytes)}`,
+    ],
+    ['Masks under cursor', under === '' ? '—' : under],
+    ['Decorations', stats.decorations],
+  ];
+  return <StatTable rows={rows} />;
 }

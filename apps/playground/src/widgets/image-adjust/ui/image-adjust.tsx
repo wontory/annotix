@@ -17,7 +17,7 @@ const DEFAULT_FILTER: Required<Omit<ImageFilter, 'channels'>> & {
   channels: { r: true, g: true, b: true },
 };
 
-const GRIDS = [100, 250, 500, 1000, 5000].map((size) => [String(size), `${size}px`] as const);
+const GRIDS = [100, 250, 500, 1000, 5000].map((size) => [String(size), `${size} px`] as const);
 
 const s = {
   chips: css({
@@ -31,13 +31,19 @@ const s = {
     justifyContent: 'space-between',
     gap: 'gap.related',
   }),
-  grid: css({ width: '[5.5rem]' }),
+  grid: css({ width: '[6rem]' }),
 };
 
 type FilterKey = 'brightness' | 'contrast' | 'saturation' | 'gamma';
 
+export interface ImageAdjustProps {
+  engine: Annotix | undefined;
+  /** Whether to offer the gamma slider. */
+  gamma: boolean;
+}
+
 /** Image display (brightness, contrast, …) and viewing guides. */
-export function ImageAdjust({ engine, gamma }: { engine: Annotix | undefined; gamma: boolean }) {
+export function ImageAdjust({ engine, gamma }: ImageAdjustProps) {
   const [filter, setFilter] = useState(DEFAULT_FILTER);
   const [guides, setGuides] = useState({ pixel: true, grid: 0, cross: false });
   useEffect(() => {
@@ -70,7 +76,12 @@ export function ImageAdjust({ engine, gamma }: { engine: Annotix | undefined; ga
         title="Image display"
         action={
           changed && (
-            <Button variant="ghost" tone="primary" onClick={() => setFilter(DEFAULT_FILTER)}>
+            <Button
+              variant="ghost"
+              tone="primary"
+              size="xs"
+              onClick={() => setFilter(DEFAULT_FILTER)}
+            >
               Reset
             </Button>
           )

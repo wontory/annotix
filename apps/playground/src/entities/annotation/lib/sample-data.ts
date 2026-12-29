@@ -1,38 +1,32 @@
 import { MaskData } from '@annotix/core';
 import type { Annotation, MaskShape, Size } from '@annotix/core';
 
-import { CLASSES } from '../model/classes';
+import { createRandom } from '@/shared/lib';
 
-function rng(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state * 16807) % 2147483647;
-    return state / 2147483647;
-  };
-}
+import { CLASSES } from '../model/classes';
 
 /** Random mix of every built-in shape, sized relative to the image. */
 export function generateAnnotations(count: number, image: Size, seed = 1): Annotation[] {
-  const random = rng(seed);
+  const random = createRandom(seed);
   const out: Annotation[] = [];
   const base = Math.max(image.width, image.height) / 400;
   for (let i = 0; i < count; i++) {
     const x = random() * image.width;
     const y = random() * image.height;
     const size = base * (0.3 + random() * random() * 4);
-    const cls = CLASSES[Math.floor(random() * CLASSES.length)]?.id ?? 'cell';
+    const classId = CLASSES[Math.floor(random() * CLASSES.length)]?.id ?? 'cell';
     const kind = random();
     const id = `gen-${seed}-${i}`;
     if (kind < 0.35) {
       out.push({
         id,
-        classId: cls,
+        classId,
         shape: { type: 'bbox', x, y, width: size, height: size * (0.5 + random()) },
       });
     } else if (kind < 0.55) {
       out.push({
         id,
-        classId: cls,
+        classId,
         shape: {
           type: 'ellipse',
           cx: x,
@@ -47,10 +41,10 @@ export function generateAnnotations(count: number, image: Size, seed = 1): Annot
       const ring: number[] = [];
       for (let k = 0; k < corners; k++) {
         const angle = (k / corners) * Math.PI * 2;
-        const rad = (size / 2) * (0.6 + random() * 0.5);
-        ring.push(x + Math.cos(angle) * rad, y + Math.sin(angle) * rad);
+        const radius = (size / 2) * (0.6 + random() * 0.5);
+        ring.push(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
       }
-      out.push({ id, classId: cls, shape: { type: 'polygon', rings: [ring] } });
+      out.push({ id, classId, shape: { type: 'polygon', rings: [ring] } });
     } else if (kind < 0.95) {
       const points: number[] = [x, y];
       for (let k = 1; k < 6; k++) points.push(x + k * size * 0.4, y + (random() - 0.5) * size);
@@ -59,7 +53,7 @@ export function generateAnnotations(count: number, image: Size, seed = 1): Annot
       const half = size * 0.6;
       out.push({
         id,
-        classId: cls,
+        classId,
         shape: {
           type: 'keypoints',
           points: [
@@ -101,7 +95,7 @@ export interface MaskStore {
 }
 
 export function createMasks(image: Size, seed = 3): MaskStore {
-  const random = rng(seed);
+  const random = createRandom(seed);
   const masks = new Map<string, MaskData>();
   const annotations: Annotation<MaskShape>[] = [];
   const base = Math.min(image.width, image.height) / 200;
@@ -112,8 +106,8 @@ export function createMasks(image: Size, seed = 3): MaskStore {
     const corners = 40;
     for (let k = 0; k < corners; k++) {
       const angle = (k / corners) * Math.PI * 2;
-      const rad = base * (0.6 + 0.4 * Math.sin(angle * 3 + i) + random() * 0.2);
-      ring.push(cx + Math.cos(angle) * rad, cy + Math.sin(angle) * rad);
+      const radius = base * (0.6 + 0.4 * Math.sin(angle * 3 + i) + random() * 0.2);
+      ring.push(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
     }
     const mask = new MaskData(image);
     mask.paintPolygon([ring]);

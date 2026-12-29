@@ -165,27 +165,30 @@ const radioGroupRecipe = sva({
   defaultVariants: { size: 'md' },
 });
 
-type Ctx = { api: radio.Api; styles: ReturnType<typeof radioGroupRecipe> };
-const RadioContext = createContext<Ctx | null>(null);
+interface RadioContextValue {
+  api: radio.Api;
+  styles: ReturnType<typeof radioGroupRecipe>;
+}
+
+const RadioContext = createContext<RadioContextValue | undefined>(undefined);
 
 export interface RadioGroupProps {
+  /** Read by screen readers only. */
   label: string;
   value: string;
   onValueChange: (value: string) => void;
   children: ReactNode;
   size?: ControlSize;
-  /** Show the group label (screen readers always get it). */
-  showLabel?: boolean;
   className?: string;
 }
 
+/** Picks one of several `RadioItem`s, which can sit next to other content. */
 export function RadioGroup({
   label,
   value,
   onValueChange,
   children,
   size = 'md',
-  showLabel = false,
   className,
 }: RadioGroupProps) {
   const service = useMachine(radio.machine, {
@@ -198,7 +201,7 @@ export function RadioGroup({
   return (
     <RadioContext value={{ api, styles: s }}>
       <div {...api.getRootProps()} className={cx(s.root, className)}>
-        <span {...api.getLabelProps()} className={s.label} hidden={!showLabel}>
+        <span {...api.getLabelProps()} className={s.label} hidden>
           {label}
         </span>
         {children}
@@ -214,9 +217,10 @@ export interface RadioItemProps {
   textClassName?: string;
 }
 
+/** One option of a `RadioGroup`. The children are its label. */
 export function RadioItem({ value, children, className, textClassName }: RadioItemProps) {
   const ctx = use(RadioContext);
-  if (!ctx) throw new Error('RadioItem must be inside RadioGroup');
+  if (!ctx) throw new Error('RadioItem must be inside RadioGroup.');
   const { api, styles: s } = ctx;
   return (
     <label {...api.getItemProps({ value })} className={cx(s.item, className)}>

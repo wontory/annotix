@@ -1,4 +1,4 @@
-import type { HTMLAttributes } from 'react';
+import type { ReactNode } from 'react';
 
 import { cx, sva } from '#styled-system/css/index.js';
 
@@ -54,6 +54,12 @@ const kbdRecipe = sva({
 
 const kbdClass = kbdRecipe({ size: 'xs' }).root;
 
-export function Kbd({ className, ...props }: HTMLAttributes<HTMLElement>) {
-  return <kbd {...props} className={cx(kbdClass, className)} />;
+export interface KbdProps {
+  children: ReactNode;
+  className?: string;
+}
+
+/** The name of a key, or of a combination such as `Ctrl+Z`. */
+export function Kbd({ children, className }: KbdProps) {
+  return <kbd className={cx(kbdClass, className)}>{children}</kbd>;
 }

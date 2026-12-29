@@ -3,10 +3,10 @@ import type { Annotation, ViewportAdapter } from '@annotix/core';
 import { compareStyle } from '@annotix/pixi';
 import type { Annotix } from '@annotix/pixi';
 import { AnnotixView, useAnnotixSelection } from '@annotix/react';
-import OpenSeadragon from 'openseadragon';
+import type OpenSeadragon from 'openseadragon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { css, cx } from '#styled-system/css/index.js';
+import { css } from '#styled-system/css/index.js';
 
 import {
   classColor,
@@ -120,7 +120,8 @@ const s = {
     minWidth: '0',
     minHeight: '0',
   }),
-  stage: css({ flex: '1', minHeight: '0', width: 'fill', bg: 'bg.sunken.default' }),
+  stage: css({ display: 'flex', flex: '1', minHeight: '0', bg: 'bg.sunken.default' }),
+  viewer: css({ flex: '1', minWidth: '0' }),
   side: css({
     gridArea: 'side',
     display: 'flex',
@@ -151,6 +152,7 @@ export interface WorkspacePageProps {
   onTheme: (theme: Theme) => void;
 }
 
+/** The annotation app for one image: the viewer, its tools and the inspector tabs. */
 export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePageProps) {
   const config = SOURCES[source];
   const [engine, setEngine] = useState<Annotix>();
@@ -234,8 +236,7 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
         : store.annotations;
     loadedFor.current = engine;
     engine.setAnnotations([...generateAnnotations(count, config.size), ...keep]);
-    // Reports how long the engine took to load; it is the outside system here.
-    // oxlint-disable-next-line react/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect -- reports how long the engine, the outside system, took to load
     setLoadMs(performance.now() - t0);
   }, [engine, count, config.size, store]);
 
@@ -285,16 +286,6 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
     return () => engine.removeDecorator('image-label');
   }, [engine, showImageLabel]);
 
-  // Handy for debugging.
-  useEffect(() => {
-    if (!import.meta.env.DEV) return;
-    Object.assign(window, {
-      __annotix: engine,
-      __viewer: viewerRef.current,
-      __OpenSeadragon: OpenSeadragon,
-    });
-  }, [engine]);
-
   useEffect(() => {
     if (!engine || !history || !showCard) return;
     engine.addDecorator(
@@ -325,7 +316,7 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
           canToPolygon: canTracePolygon,
           onClip: (id) => clipToImage(engine, history, [id]),
           onLock: (id) => toggleLock(engine, [id]),
-          // Tolerance in screen px: "what you can't see at this zoom".
+          // Tolerance in screen px: drops only what cannot be seen at this zoom.
           onSimplify: (id) => simplifyShapes(engine, history, [id], 1.5 * engine.pixelSize),
           vertexCount,
           isOutside: (annotation) => isOutsideImage(engine, annotation),
@@ -349,11 +340,11 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
     toggleHelp: () => setHelp((open) => !open),
     closeHelp: () => setHelp(false),
     resizeBrush: (delta) => setBrushSize((size) => Math.min(200, Math.max(2, size + delta))),
-    pickClass: (cls) => {
+    pickClass: (picked) => {
       const current = engineRef.current;
-      setClassId(cls);
-      if (current) flashClass(current, cls, classColor(cls));
-      setFlashed(cls);
+      setClassId(picked);
+      if (current) flashClass(current, picked, classColor(picked));
+      setFlashed(picked);
       clearTimeout(flashTimer.current);
       flashTimer.current = setTimeout(() => setFlashed(undefined), 1000);
       if (!current) return;
@@ -361,11 +352,11 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
       const relabel = () => {
         for (const id of unlocked(current, current.getIdsWithState('selected'))) {
           const before = current.get(id);
-          if (!before || before.classId === cls) continue;
-          const after = { ...before, classId: cls };
+          if (!before || before.classId === picked) continue;
+          const after = { ...before, classId: picked };
           current.update(after);
           if (isShapeType(after.shape, 'mask'))
-            current.setMaskStyle(after.shape.maskId, { color: classColor(cls) });
+            current.setMaskStyle(after.shape.maskId, { color: classColor(picked) });
           history?.push({ kind: 'change', before, after });
         }
       };
@@ -475,9 +466,9 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
         </div>
       </header>
 
-      <nav className={s.rail} aria-label="Toolbar">
+      <div className={s.rail}>
         <ToolRail tool={tool} onTool={setTool} />
-      </nav>
+      </div>
 
       <main className={s.main}>
         <ToolOptions
@@ -489,29 +480,31 @@ export function WorkspacePage({ source, onSource, theme, onTheme }: WorkspacePag
           keepInImage={keepInImage}
           onKeepInImage={setKeepInImage}
         />
-        <AnnotixView
-          className={cx('stage', s.stage)}
-          createViewport={createViewport}
-          annotationStyle={style}
-          onReady={setEngine}
-          onError={(error) => console.error(error)}
-        >
-          {history && (
-            <Tools
-              tool={tool}
-              classId={classId}
-              brushSize={brushSize}
-              wandTolerance={wandTolerance}
-              history={history}
-              masks={masks}
-              keepInImage={keepInImage}
-            />
-          )}
-          <StatusBar />
-          {minimap && (
-            <Minimap engine={engine} source={source} labels={navLabels} hidden={hiddenClasses} />
-          )}
-        </AnnotixView>
+        <div className={s.stage} data-stage="">
+          <AnnotixView
+            className={s.viewer}
+            createViewport={createViewport}
+            annotationStyle={style}
+            onReady={setEngine}
+            onError={(error) => console.error(error)}
+          >
+            {history && (
+              <Tools
+                tool={tool}
+                classId={classId}
+                brushSize={brushSize}
+                wandTolerance={wandTolerance}
+                history={history}
+                masks={masks}
+                keepInImage={keepInImage}
+              />
+            )}
+            <StatusBar />
+            {minimap && (
+              <Minimap engine={engine} source={source} labels={navLabels} hidden={hiddenClasses} />
+            )}
+          </AnnotixView>
+        </div>
       </main>
 
       <aside className={s.side}>

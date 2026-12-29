@@ -26,6 +26,7 @@ export interface DisplayPanelProps {
   onDisplay: (patch: Partial<DisplayOptions>) => void;
 }
 
+/** How labels look: fill, masks, info tags, the selection card and text fixed to the image. */
 export function DisplayPanel({ display, onDisplay }: DisplayPanelProps) {
   return (
     <Section title="Label display">
@@ -48,7 +49,6 @@ export function DisplayPanel({ display, onDisplay }: DisplayPanelProps) {
         <div className={s.sub}>
           <ToggleGroup
             label="Info tag look"
-            size="sm"
             value={display.tagLook}
             onValueChange={(tagLook) => onDisplay({ tagLook })}
             items={[

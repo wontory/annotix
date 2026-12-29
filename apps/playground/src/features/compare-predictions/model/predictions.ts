@@ -4,12 +4,7 @@ import type { Annotix } from '@annotix/pixi';
 
 import { CLASSES, isPrediction } from '@/entities/annotation';
 import type { PredictionData } from '@/entities/annotation';
-
-/** Seeded so the same labels always give the same "model output". */
-function rng(seed: number) {
-  let state = seed >>> 0 || 1;
-  return () => (state = (state * 16807) % 2147483647) / 2147483647;
-}
+import { createRandom } from '@/shared/lib';
 
 /** Moves and scales every coordinate of a shape about `center`. */
 function warp(shape: Shape, center: Point, k: number, offset: Point): Shape | undefined {
@@ -50,7 +45,8 @@ function warp(shape: Shape, center: Point, k: number, offset: Point): Shape | un
  * confidence, a few are missed, a few get the wrong class (with a low score).
  */
 export function addPredictions(engine: Annotix, seed = 7): number {
-  const random = rng(seed);
+  // Seeded so the same labels always give the same "model output".
+  const random = createRandom(seed);
   const out: Annotation[] = [];
   engine.forEach((annotation, bounds) => {
     if (isPrediction(annotation)) return;

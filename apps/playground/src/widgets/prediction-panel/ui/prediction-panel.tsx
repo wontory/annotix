@@ -33,7 +33,6 @@ export function PredictionPanel({ options, count, onOptions }: PredictionPanelPr
           />
           <ToggleGroup
             label="Show"
-            size="sm"
             value={options.show}
             onValueChange={(show) => onOptions({ show })}
             items={[

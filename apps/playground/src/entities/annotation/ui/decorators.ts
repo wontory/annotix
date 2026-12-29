@@ -12,7 +12,7 @@ import { classColor, CLASSES, className } from '../model/classes';
 /** Where decorators find mask pixels; set by the app. */
 export const maskLookup: { get: (id: string) => MaskData | undefined } = { get: () => undefined };
 
-/** Area in image px², per shape type. Your product would compute whatever "blob info" it needs. */
+/** Area in image px², per shape type. A real product would compute the measurements it needs. */
 export function area(annotation: Annotation): number {
   const shape = annotation.shape;
   if (isShapeType(shape, 'mask')) {
@@ -24,10 +24,10 @@ export function area(annotation: Annotation): number {
 }
 
 const formatAmount = (value: number) =>
-  value >= 1e6
-    ? `${(value / 1e6).toFixed(1)}M`
-    : value >= 1e3
-      ? `${(value / 1e3).toFixed(1)}k`
+  value >= 1_000_000
+    ? `${(value / 1_000_000).toFixed(1)}M`
+    : value >= 1000
+      ? `${(value / 1000).toFixed(1)}K`
       : value.toFixed(0);
 
 /** The UI font, for text drawn on the canvas. Load it before adding the tag (see `LABEL_FONTS`). */
@@ -50,7 +50,7 @@ export function infoTag(look: 'badge' | 'outline', declutter = true): PixiDecora
     maxCount: 400,
     text: (annotation, state) => {
       const size = area(annotation);
-      return `${className(annotation.classId)}${size ? ` · ${formatAmount(size)}px²` : ''}${state.locked ? ' · Locked' : ''}`;
+      return `${className(annotation.classId)}${size ? ` · ${formatAmount(size)} px²` : ''}${state.locked ? ' · Locked' : ''}`;
     },
     // Badge: class-colored chip (inverted when selected). Outline: bare text that reads on any image.
     background:
@@ -66,8 +66,8 @@ export function infoTag(look: 'badge' | 'outline', declutter = true): PixiDecora
   });
 }
 
-const cardStyle = {
-  root: cardClass({
+const s = {
+  card: cardClass({
     gap: 'gap.related',
     minWidth: 'surface.overlayMin',
     padding: 'padding.overlay',
@@ -98,9 +98,16 @@ const cardStyle = {
     gap: 'padding.compact',
     pointerEvents: 'auto',
   }),
+  action: buttonClass('outline', 'neutral', 'xs'),
+  danger: buttonClass('outline', 'danger', 'xs'),
+  imageLabel: css({
+    color: '[white]',
+    fontWeight: 'bold',
+    whiteSpace: 'nowrap',
+    textShadow: '[0 0 0.15em rgb(0 0 0 / 0.8)]',
+    opacity: 0.85,
+  }),
 };
-const actionClass = buttonClass('outline', 'neutral', 'xs');
-const dangerClass = buttonClass('outline', 'danger', 'xs');
 
 /** What the buttons of the selection card do. */
 export interface CardActions {
@@ -116,7 +123,7 @@ export interface CardActions {
   /** Present when the annotation sticks out of the image. */
   onClip?(id: string): void;
   isOutside?(annotation: Annotation): boolean;
-  /** Lock / unlock: locked labels are shown but can't be edited. */
+  /** Lock / unlock: locked labels are shown but cannot be edited. */
   onLock?(id: string): void;
   /** Present for polygons/polylines with many vertices. */
   onSimplify?(id: string): void;
@@ -140,7 +147,7 @@ export function selectionCard(
     withState: 'selected',
     create(annotation, state, ctx) {
       const element = document.createElement('div');
-      element.className = cardStyle.root;
+      element.className = s.card;
       selectionCard(actions, enabled).update?.(element, annotation, state, ctx);
       return element;
     },
@@ -162,24 +169,24 @@ export function selectionCard(
       if (actions.isOutside?.(annotation)) rows.push(['Warning', 'Outside the image']);
       if (locked) rows.push(['Status', 'Locked (no edits)']);
       const list = document.createElement('dl');
-      list.className = cardStyle.rows;
+      list.className = s.rows;
       for (const [label, value] of rows) {
-        const node = document.createElement('dt');
-        const dd = document.createElement('dd');
-        node.className = cardStyle.key;
-        dd.className = cardStyle.value;
-        if (label === 'Warning' || label === 'Status') dd.dataset.warn = '';
-        node.textContent = label;
-        dd.textContent = value;
-        list.append(node, dd);
+        const term = document.createElement('dt');
+        const description = document.createElement('dd');
+        term.className = s.key;
+        description.className = s.value;
+        if (label === 'Warning' || label === 'Status') description.dataset.warn = '';
+        term.textContent = label;
+        description.textContent = value;
+        list.append(term, description);
       }
       element.appendChild(list);
       const bar = document.createElement('nav');
-      bar.className = cardStyle.actions;
+      bar.className = s.actions;
       const button = (label: string, title: string, fn: () => void, danger = false) => {
         const control = document.createElement('button');
         control.type = 'button';
-        control.className = danger ? dangerClass : actionClass;
+        control.className = danger ? s.danger : s.action;
         control.textContent = label;
         control.title = title;
         // Keep the viewer from panning when the button is pressed.
@@ -216,14 +223,6 @@ export function selectionCard(
   };
 }
 
-const imageLabelClass = css({
-  color: '[white]',
-  fontWeight: 'bold',
-  whiteSpace: 'nowrap',
-  textShadow: '[0 0 0.15em rgb(0 0 0 / 0.8)]',
-  opacity: 0.85,
-});
-
 /** A label authored in image px: it grows with zoom like ink on the slide. */
 export const imageLabel: HtmlDecoratorSpec<HTMLDivElement> = {
   kind: 'html',
@@ -233,7 +232,7 @@ export const imageLabel: HtmlDecoratorSpec<HTMLDivElement> = {
   maxCount: 60,
   create(annotation, state, ctx) {
     const element = document.createElement('div');
-    element.className = imageLabelClass;
+    element.className = s.imageLabel;
     imageLabel.update?.(element, annotation, state, ctx);
     return element;
   },

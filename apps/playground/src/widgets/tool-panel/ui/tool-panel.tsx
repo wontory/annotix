@@ -86,7 +86,13 @@ const s = {
   }),
 };
 
-export function ToolRail({ tool, onTool }: { tool: ToolId; onTool: (tool: ToolId) => void }) {
+export interface ToolRailProps {
+  tool: ToolId;
+  onTool: (tool: ToolId) => void;
+}
+
+/** The column of tool buttons beside the viewer, each with its shortcut in a tooltip. */
+export function ToolRail({ tool, onTool }: ToolRailProps) {
   return (
     <fieldset className={s.rail} aria-label="Tools">
       {TOOLS.map((item, i) => (
@@ -156,7 +162,7 @@ export function ToolOptions({
           min={2}
           max={200}
           value={brushSize}
-          format={(value) => `${value}px`}
+          format={(value) => `${value} px`}
           onValueChange={onBrushSize}
         />
       )}

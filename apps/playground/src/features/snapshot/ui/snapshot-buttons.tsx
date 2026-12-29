@@ -3,8 +3,12 @@ import { useEffect, useState } from 'react';
 
 import { Button, ButtonGrid, Hint, Switch } from '@/shared/ui';
 
-/** Save or copy what's on screen, via `engine.snapshot()`. */
-export function SnapshotButtons({ engine }: { engine: Annotix | undefined }) {
+export interface SnapshotButtonsProps {
+  engine: Annotix | undefined;
+}
+
+/** Saves or copies the current view as a PNG, through `engine.snapshot()`. */
+export function SnapshotButtons({ engine }: SnapshotButtonsProps) {
   const [note, setNote] = useState('');
   const [withLabels, setWithLabels] = useState(true);
   useEffect(() => {
@@ -17,7 +21,10 @@ export function SnapshotButtons({ engine }: { engine: Annotix | undefined }) {
     new Promise<Blob>((resolve, reject) =>
       engine
         .snapshot({ annotations: withLabels })
-        .toBlob((blob) => (blob ? resolve(blob) : reject(new Error('empty'))), 'image/png'),
+        .toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error('The snapshot is empty.'))),
+          'image/png',
+        ),
     );
   const save = async () => {
     try {

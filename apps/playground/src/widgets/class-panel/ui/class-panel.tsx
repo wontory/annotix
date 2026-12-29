@@ -34,6 +34,7 @@ export interface ClassPanelProps {
   flashed: string | undefined;
 }
 
+/** Picks the class for new labels, and shows or hides the labels of each class. */
 export function ClassPanel({
   classId,
   onClassId,
@@ -65,7 +66,6 @@ export function ClassPanel({
               <Button
                 variant="ghost"
                 tone={off ? 'warning' : 'neutral'}
-                aria-pressed={!off}
                 aria-label={`${off ? 'Show' : 'Hide'} ${labelClass.name}`}
                 onClick={() => onToggleHidden(labelClass.id)}
               >

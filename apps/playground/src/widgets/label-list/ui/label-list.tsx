@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { css } from '#styled-system/css/index.js';
 
 import { classColor, CLASSES, isPrediction, className as nameOf } from '@/entities/annotation';
-import { hex, orderByKeys } from '@/shared/lib';
+import { hex, orderByKeys, useSize } from '@/shared/lib';
 import { Badge, ButtonGrid, Hint, Section, Select, TextInput } from '@/shared/ui';
 
 const ROW = 26;
@@ -79,12 +79,16 @@ const SORTS = [
   ['class', 'By class'],
 ] as const;
 
+export interface LabelListProps {
+  engine: Annotix;
+}
+
 /**
  * A list of labels (on screen, or all of them) with search and sort. Virtualized: only the
- * rows in the scroll window are in the DOM, so 300k labels are fine. Click selects and goes
+ * rows in the scroll window are in the DOM, so 300K labels are fine. Click selects and goes
  * there; hovering a row highlights the label through the engine's `hovered` state.
  */
-export function LabelList({ engine }: { engine: Annotix }) {
+export function LabelList({ engine }: LabelListProps) {
   const [scope, setScope] = useState<'view' | 'all'>('view');
   const [sort, setSort] = useState<Sort>('position');
   const [search, setSearch] = useState('');
@@ -93,17 +97,11 @@ export function LabelList({ engine }: { engine: Annotix }) {
   const selected = useAnnotixSelection(engine);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const scroller = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(MIN_HEIGHT);
-  useEffect(() => {
-    const element = scroller.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() => setHeight(element.clientHeight || MIN_HEIGHT));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+  const { height: measured } = useSize(scroller);
+  const height = measured === 0 ? MIN_HEIGHT : measured;
   const hoverId = useRef<string>(undefined);
 
-  // Recompute after edits, and after the view settles when listing what's on screen.
+  // Recompute after edits, and after the view settles when listing the labels on screen.
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const later = (ms: number) => {
     clearTimeout(timer.current);
@@ -158,7 +156,7 @@ export function LabelList({ engine }: { engine: Annotix }) {
       engine.forEach(
         (annotation, bounds) => engine.isVisible(annotation.id) && visit(annotation, bounds),
       );
-    // Radix sort of an index array by numeric keys: cheap even for 300k rows.
+    // Radix sort of an index array by numeric keys: cheap even for 300K rows.
     const index = orderByKeys(keyA, keyB);
     return Array.from(index).flatMap((i) => out[i] ?? []);
     // oxlint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies -- tick says when the engine changed
@@ -181,8 +179,7 @@ export function LabelList({ engine }: { engine: Annotix }) {
     hoverId.current = id;
     if (id) engine.setState(id, { hovered: true });
   };
-  // Clear the highlight on unmount only.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
+  // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- clears the highlight on unmount only
   useEffect(() => () => setHover(undefined), []);
 
   const first = Math.max(0, Math.floor(top / ROW) - 4);
@@ -191,7 +188,7 @@ export function LabelList({ engine }: { engine: Annotix }) {
     <Section
       className={s.root}
       title="Labels"
-      action={<Badge>{rows.length.toLocaleString()}</Badge>}
+      action={<Badge size="xs">{rows.length.toLocaleString()}</Badge>}
     >
       <TextInput
         type="search"
@@ -225,7 +222,7 @@ export function LabelList({ engine }: { engine: Annotix }) {
                     ? [...selected, row.id]
                     : [row.id];
                 engine.setExclusiveState('selected', ids);
-                // Listing what's on screen: don't zoom away from it, just make sure it's visible.
+                // The list shows what is on screen: keep the zoom, only bring the label into view.
                 if (scope === 'view') engine.reveal(row.id);
                 else engine.focus(row.id);
               }}
@@ -240,7 +237,7 @@ export function LabelList({ engine }: { engine: Annotix }) {
           ))}
         </div>
       </div>
-      {!rows.length && <Hint>{search ? 'No matches' : 'No labels'}</Hint>}
+      {rows.length === 0 && <Hint>{search ? 'No matches' : 'No labels'}</Hint>}
     </Section>
   );
 }

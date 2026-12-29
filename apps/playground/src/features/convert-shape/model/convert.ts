@@ -14,7 +14,7 @@ import type { Annotix } from '@annotix/pixi';
 import { unlocked } from '@/entities/annotation';
 import type { History } from '@/shared/lib';
 
-/** Points whose hull is the shape's hull, for any shape we can fit a box to. */
+/** Points whose hull is the shape's hull, for any shape a box can be fitted to. */
 function hullPoints(annotation: Annotation, masks: Map<string, MaskData>): number[] | undefined {
   const shape = annotation.shape;
   if (isShapeType(shape, 'mask')) {
@@ -26,13 +26,16 @@ function hullPoints(annotation: Annotation, masks: Map<string, MaskData>): numbe
   return shapeToRings(shape)?.[0];
 }
 
-export const canFitBox = (annotation: Annotation | undefined) =>
-  annotation !== undefined &&
-  annotation.shape.type !== 'bbox' &&
-  ['mask', 'polygon', 'ellipse', 'polyline', 'keypoints'].includes(annotation.shape.type);
+export function canFitBox(annotation: Annotation | undefined): boolean {
+  return (
+    annotation !== undefined &&
+    annotation.shape.type !== 'bbox' &&
+    ['mask', 'polygon', 'ellipse', 'polyline', 'keypoints'].includes(annotation.shape.type)
+  );
+}
 
 /**
- * Replace annotations by their minimum-area rotated box (minAreaRect), one undo step.
+ * Replaces annotations by their minimum-area rotated box (minAreaRect), one undo step.
  * Masks become boxes too; their pixels are kept in the store (undo brings them back).
  */
 export function fitRotatedBoxes(
@@ -60,15 +63,16 @@ export function fitRotatedBoxes(
   };
   if (history) history.group(run);
   else run();
-  if (made.length) engine.setExclusiveState('selected', made);
+  if (made.length > 0) engine.setExclusiveState('selected', made);
   return made;
 }
 
-export const canTracePolygon = (annotation: Annotation | undefined) =>
-  annotation?.shape.type === 'mask';
+export function canTracePolygon(annotation: Annotation | undefined): boolean {
+  return annotation?.shape.type === 'mask';
+}
 
 /**
- * Replace mask annotations by the polygons of their outline (maskToPolygons), one undo step.
+ * Replaces mask annotations by the polygons of their outline (maskToPolygons), one undo step.
  * One mask can become several polygons (separate blobs); holes are kept.
  */
 export function masksToPolygons(
@@ -85,12 +89,12 @@ export function masksToPolygons(
       if (!before || !isShapeType(before.shape, 'mask')) continue;
       const mask = masks.get(before.shape.maskId);
       if (!mask) continue;
-      const polys = maskToPolygons(mask, { minArea: 4 });
-      if (!polys.length) continue;
+      const polygons = maskToPolygons(mask, { minArea: 4 });
+      if (polygons.length === 0) continue;
       const [ox, oy] = before.shape.offset ?? [0, 0];
       engine.remove(id);
       history?.push({ kind: 'remove', annotation: before });
-      polys.forEach((rings, i) => {
+      polygons.forEach((rings, i) => {
         const shape: PolygonShape = {
           type: 'polygon',
           rings:
@@ -100,7 +104,7 @@ export function masksToPolygons(
         };
         const after: Annotation = {
           ...before,
-          id: polys.length === 1 ? `${id}-poly` : `${id}-poly-${i + 1}`,
+          id: polygons.length === 1 ? `${id}-poly` : `${id}-poly-${i + 1}`,
           shape,
         };
         engine.add(after);
@@ -111,20 +115,23 @@ export function masksToPolygons(
   };
   if (history) history.group(run);
   else run();
-  if (made.length) engine.setExclusiveState('selected', made);
+  if (made.length > 0) engine.setExclusiveState('selected', made);
   return made;
 }
 
 const imageRect = (engine: Annotix) => ({ x: 0, y: 0, ...engine.viewport.imageSize });
 
-/** Sticks out of the image (vector shapes only: mask pixels can't leave it). */
-export const isOutsideImage = (engine: Annotix, annotation: Annotation | undefined) =>
-  annotation !== undefined &&
-  annotation.shape.type !== 'mask' &&
-  !shapeInsideRect(annotation.shape, imageRect(engine));
+/** Sticks out of the image (vector shapes only: mask pixels cannot leave it). */
+export function isOutsideImage(engine: Annotix, annotation: Annotation | undefined): boolean {
+  return (
+    annotation !== undefined &&
+    annotation.shape.type !== 'mask' &&
+    !shapeInsideRect(annotation.shape, imageRect(engine))
+  );
+}
 
 /**
- * Cut annotations to the image, one undo step. Shapes fully outside are removed, a polyline
+ * Cuts annotations to the image, one undo step. Shapes fully outside are removed, a polyline
  * leaving and re-entering the image becomes several, polygons may split into pieces.
  */
 export function clipToImage(
@@ -164,19 +171,20 @@ export function clipToImage(
   return kept;
 }
 
-const vertexCount = (annotation: Annotation | undefined): number => {
+/** Vertices of a polygon or polyline; 0 for every other shape. */
+export function vertexCount(annotation: Annotation | undefined): number {
   const shape = annotation?.shape;
   if (!shape) return 0;
   if (isShapeType(shape, 'polygon'))
     return shape.rings.reduce((total, ring) => total + ring.length / 2, 0);
   if (isShapeType(shape, 'polyline')) return shape.points.length / 2;
   return 0;
-};
-
-export { vertexCount };
+}
 
 /** Worth simplifying: a polygon or polyline with many vertices. */
-export const canSimplify = (annotation: Annotation | undefined) => vertexCount(annotation) > 8;
+export function canSimplify(annotation: Annotation | undefined): boolean {
+  return vertexCount(annotation) > 8;
+}
 
 const simplified = (shape: Shape, tolerance: number): Shape => {
   if (isShapeType(shape, 'polygon'))
@@ -187,7 +195,7 @@ const simplified = (shape: Shape, tolerance: number): Shape => {
 };
 
 /**
- * Drop vertices that bend the outline by less than `tolerance` image px (Douglas–Peucker),
+ * Drops vertices that bend the outline by less than `tolerance` image px (Douglas–Peucker),
  * one undo step. Returns how many vertices were removed.
  */
 export function simplifyShapes(

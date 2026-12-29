@@ -118,6 +118,7 @@ export interface DialogProps {
   footer?: ReactNode;
 }
 
+/** A modal dialog. Esc and a click outside ask to close it through `onOpenChange`. */
 export function Dialog({ open, onOpenChange, title, children, footer }: DialogProps) {
   const service = useMachine(dialog.machine, {
     id: useId(),

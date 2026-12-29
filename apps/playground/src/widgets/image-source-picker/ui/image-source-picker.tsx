@@ -9,6 +9,7 @@ export interface ImageSourcePickerProps {
   onSource: (source: Source) => void;
 }
 
+/** Picks the image to open. */
 export function ImageSourcePicker({ source, onSource }: ImageSourcePickerProps) {
   return <Select label="Image" value={source} onValueChange={onSource} items={ITEMS} />;
 }

@@ -12,7 +12,7 @@ export interface OutsideImageNoticeProps {
 
 /** Warns about labels outside the image and offers to fix them. */
 export function OutsideImageNotice({ engine, history, ids }: OutsideImageNoticeProps) {
-  if (!ids.length) return null;
+  if (ids.length === 0) return null;
   return (
     <Alert
       tone="warning"
