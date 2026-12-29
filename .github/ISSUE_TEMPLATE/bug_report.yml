@@ -1,0 +1,33 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead. Include any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: A link to a small repository or sandbox, or the shortest code that shows the problem.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Annotix version
+      description: All `@annotix/*` packages share one version.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser and OS, GPU, and the versions of PixiJS, OpenSeadragon and React you use.
+      placeholder: Chrome 143 on macOS, Apple M1 Pro, pixi.js 8, openseadragon 6
+    validations:
+      required: true
